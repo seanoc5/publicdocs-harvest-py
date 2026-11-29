@@ -30,6 +30,7 @@ Adding a source: one module under `src/publicdocs_harvest/sources/` that writes 
 uv sync
 uv run publicdocs-worldbank fetch  --out ./data/worldbank --limit 50
 uv run publicdocs-worldbank bundle --out ./data/worldbank
+# Override the document-type filter with --doc-types "Policy Note,Brief"; --list-doc-types shows the defaults.
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
