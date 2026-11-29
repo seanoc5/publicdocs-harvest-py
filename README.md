@@ -20,7 +20,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
 | IMF | — | Scrapy | planned |
 | US government | — | API / Scrapy | planned |
-| Search-engine discovery (Brave) | — | Brave Search API | planned |
+| Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
 Adding a source: one module under `src/publicdocs_harvest/sources/` that writes `files/` and `meta.jsonl` into its output folder and produces manifest entries in the shared format ([docs/manifest.md](docs/manifest.md)).
 
@@ -33,6 +33,27 @@ uv run publicdocs-worldbank bundle --out ./data/worldbank
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
+
+### Simple search discovery (Brave)
+
+```bash
+export BRAVE_API_KEY=...        # https://brave.com/search/api/
+uv run publicdocs-brave fetch --out ./data/brave --query "natural capital accounting" \
+    --goggle '$boost=3,site=worldbank.org' --count 10
+```
+
+Runs each query (optionally with up to 3 [Goggles](https://search.brave.com/help/goggles) to re-rank results), checks robots.txt, and saves each PDF, HTML or text hit as-is with its title, URL and query in `meta.jsonl`. It is **simple on purpose**: no page cleanup, no rendering, no caching. That is the job of whatever you send the files to.
+
+### Research through a corpusminder account (optional)
+
+If you have a corpusminder account, it can run the research itself, with page cleanup, caching, human review and analysis:
+
+```bash
+uv run publicdocs-research --config targets.toml --target my-corpusminder --forum 12 --topic 345 \
+    --query "natural capital accounting" --count 10
+```
+
+corpusminder runs the searches and adds the hits to that forum topic for accept/reject review. Pick one path per topic, this or `publicdocs-brave`, so the same query isn't paid for twice.
 
 ### Sending to a target
 

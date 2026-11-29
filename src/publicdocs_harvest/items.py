@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .meta import read_meta
 from .sources import get_source
 
 
@@ -26,17 +26,6 @@ class Item:
     @property
     def tags(self) -> list[str]:
         return list(self.entry.get("tags") or [])
-
-
-def read_meta(meta_path: Path) -> list[dict]:
-    """Last record wins per publisher id, so a re-fetched document replaces its older line."""
-    seen: dict[str, dict] = {}
-    if meta_path.exists():
-        for line in meta_path.read_text().splitlines():
-            if line.strip():
-                rec = json.loads(line)
-                seen[str(rec["id"])] = rec
-    return list(seen.values())
 
 
 def load_items(out: Path, source: str) -> list[Item]:

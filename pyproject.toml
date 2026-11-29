@@ -10,6 +10,8 @@ dependencies = []
 [project.scripts]
 publicdocs-worldbank = "publicdocs_harvest.sources.worldbank:main"
 publicdocs-send = "publicdocs_harvest.send.cli:main"
+publicdocs-brave = "publicdocs_harvest.sources.brave:main"
+publicdocs-research = "publicdocs_harvest.research:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
