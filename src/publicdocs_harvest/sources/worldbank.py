@@ -1,0 +1,272 @@
+"""
+Harvest World Bank Documents & Reports (policy, country and research documents) and
+package them as bundle zips with a manifest.jsonl.
+
+Two subcommands:
+
+  fetch   query the public WDS search API (no key) per topic, keep the policy-ish
+          document types, download each PDF (or the plain-text rendition when there is
+          no PDF) and append one metadata line per document to <out>/meta.jsonl.
+          Resumable: documents already in meta.jsonl with a file on disk are skipped.
+
+  bundle  write <out>/bundles/part-NNN.zip files (each under --max-mb) holding the
+          downloaded files plus a manifest.jsonl (path, sha256, provenance, tags) in the
+          bundle-manifest format (see docs/manifest.md), e.g. for corpusminder's POST /api/corpus.
+
+Tags carry the facets the "weight of discussion" counts need: source, document type,
+country/region, year, the topic query that found it, the WDS id and the landing URL.
+
+Run with uv (stdlib only):
+  uv run publicdocs-worldbank fetch  --out ./data/worldbank --limit 200
+  uv run publicdocs-worldbank bundle --out ./data/worldbank
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+API = "https://search.worldbank.org/api/v3/wds"
+USER_AGENT = "publicdocs-harvest/0.1 (+https://github.com/seanoc5/publicdocs-harvest-py)"
+FIELDS = "id,display_title,docty,count,docdt,pdfurl,txturl,url,repnb,majdocty"
+
+# Topic queries derived from fand-guide's balance-sheet vocabulary (CW = PA + NC + RW,
+# RW = HR + SI, SI = SR - DM, cross-border claims) plus the policy debates around them.
+DEFAULT_TOPICS = [
+    "wealth accounting",
+    "Changing Wealth of Nations",
+    "natural capital",
+    "natural resource rents",
+    "human capital",
+    "institutions governance",
+    "property rights land tenure",
+    "infrastructure maintenance",
+    "public investment management",
+    "public debt sustainability",
+    "external debt",
+    "sovereign wealth fund",
+    "fiscal sustainability",
+    "social capital trust",
+]
+
+# Policy, country and research documents; project paperwork (PIDs, PADs, safeguards,
+# procurement) is deliberately left out.
+DEFAULT_DOC_TYPES = [
+    "Country Economic Memorandum",
+    "Systematic Country Diagnostic",
+    "Policy Note",
+    "Brief",
+    "Public Expenditure Review",
+    "Poverty Assessment",
+    "Country Climate and Development Report",
+    "Economic Updates and Modeling",
+    "Policy Research Working Paper",
+    "Working Paper",
+    "Publication",
+    "Report",
+]
+
+
+def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: str | None) -> dict:
+    params = {
+        "format": "json",
+        "qterm": topic,
+        "lang_exact": "English",
+        "docty_exact": "^".join(doc_types),
+        "srt": "docdt",
+        "order": "desc",
+        "fl": FIELDS,
+        "rows": str(rows),
+        "os": str(offset),
+    }
+    if since:
+        params["strdate"] = since
+    url = API + "?" + urllib.parse.urlencode(params, safe="^")
+    return json.loads(http_get(url, timeout=60))
+
+
+def http_get(url: str, timeout: int = 120) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    last: Exception | None = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError) as e:
+            last = e
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"GET failed after retries: {url}: {last}")
+
+
+def docs_of(page: dict) -> list[dict]:
+    docs = page.get("documents", {})
+    return [v for k, v in docs.items() if k != "facets" and isinstance(v, dict)]
+
+
+def slug(text: str, limit: int = 90) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")
+    return s[:limit].rstrip("-") or "untitled"
+
+
+def https(url: str | None) -> str | None:
+    if not url:
+        return None
+    return "https://" + url[len("http://"):] if url.startswith("http://") else url
+
+
+def load_meta(meta_path: Path) -> dict[str, dict]:
+    seen: dict[str, dict] = {}
+    if meta_path.exists():
+        for line in meta_path.read_text().splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                seen[rec["id"]] = rec
+    return seen
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    out = Path(args.out)
+    files_dir = out / "files"
+    files_dir.mkdir(parents=True, exist_ok=True)
+    meta_path = out / "meta.jsonl"
+    seen = load_meta(meta_path)
+    topics = DEFAULT_TOPICS if not args.topics else [t.strip() for t in args.topics.split(",") if t.strip()]
+    doc_types = DEFAULT_DOC_TYPES
+
+    # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
+    offsets = {t: 0 for t in topics}
+    exhausted: set[str] = set()
+    added = 0
+    with meta_path.open("a") as meta_out:
+        while added < args.limit and len(exhausted) < len(topics):
+            for topic in topics:
+                if topic in exhausted or added >= args.limit:
+                    continue
+                page = api_page(topic, doc_types, offsets[topic], args.page_size, args.since)
+                time.sleep(args.delay)
+                batch = docs_of(page)
+                offsets[topic] += args.page_size
+                if not batch or offsets[topic] >= int(page.get("total", 0)):
+                    exhausted.add(topic)
+                for d in batch:
+                    if added >= args.limit:
+                        break
+                    doc_id = str(d.get("id", "")).strip()
+                    if not doc_id or doc_id in seen:
+                        continue
+                    pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
+                    src, ext = (pdf, ".pdf") if pdf else (txt, ".txt")
+                    if not src:
+                        continue
+                    title = (d.get("display_title") or "").strip()
+                    rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
+                    try:
+                        body = http_get(src)
+                    except RuntimeError as e:
+                        print(f"skip {doc_id}: {e}", file=sys.stderr)
+                        continue
+                    time.sleep(args.delay)
+                    if ext == ".pdf" and not body.startswith(b"%PDF"):
+                        print(f"skip {doc_id}: not a PDF ({len(body)} bytes)", file=sys.stderr)
+                        continue
+                    (out / rel).write_bytes(body)
+                    rec = {
+                        "id": doc_id,
+                        "path": rel,
+                        "title": title,
+                        "docty": d.get("docty"),
+                        "country": d.get("count"),
+                        "date": (d.get("docdt") or "")[:10],
+                        "topic": topic,
+                        "url": https(d.get("url")),
+                        "source_url": src,
+                        "repnb": d.get("repnb"),
+                        "bytes": len(body),
+                        "sha256": hashlib.sha256(body).hexdigest(),
+                    }
+                    meta_out.write(json.dumps(rec) + "\n")
+                    meta_out.flush()
+                    seen[doc_id] = rec
+                    added += 1
+                    print(f"[{added}/{args.limit}] {rec['date']} {rec['docty']} | {rec['country']} | {title[:80]}")
+    print(f"done: {added} new documents, {len(seen)} total in {meta_path}")
+    return 0
+
+
+def manifest_entry(rec: dict, zip_path: str) -> dict:
+    tags = ["source:worldbank", f"wb-id:{rec['id']}", f"topic:{rec['topic']}"]
+    if rec.get("docty"):
+        tags.append(f"docty:{rec['docty']}")
+    if rec.get("country"):
+        tags.append(f"country:{rec['country']}")
+    if rec.get("date"):
+        tags.append(f"year:{rec['date'][:4]}")
+    if rec.get("url"):
+        tags.append(f"url:{rec['url']}")
+    # Older corpusminder servers ignore `title` (unknown manifest fields pass through).
+    title = " ".join((rec.get("title") or "").split())
+    return {"path": zip_path, "title": title, "sha256": rec["sha256"], "provenance": "third-party", "tags": tags}
+
+
+def cmd_bundle(args: argparse.Namespace) -> int:
+    out = Path(args.out)
+    recs = [r for r in load_meta(out / "meta.jsonl").values() if (out / r["path"]).exists()]
+    # corpusminder caps each archive entry at 50MB by default (corpus-intake.max-file-size-bytes).
+    too_big = [r for r in recs if r["bytes"] > args.max_entry_mb * 1024 * 1024]
+    for r in too_big:
+        print(f"skip (over {args.max_entry_mb}MB entry cap): {r['path']} {r['bytes'] // (1024 * 1024)}MB", file=sys.stderr)
+    recs = [r for r in recs if r not in too_big]
+    bundles = out / "bundles"
+    bundles.mkdir(exist_ok=True)
+    for old in bundles.glob("part-*.zip"):
+        old.unlink()
+    limit = args.max_mb * 1024 * 1024
+    parts: list[list[dict]] = [[]]
+    size = 0
+    for r in recs:
+        if parts[-1] and size + r["bytes"] > limit:
+            parts.append([])
+            size = 0
+        parts[-1].append(r)
+        size += r["bytes"]
+    for i, part in enumerate(parts, 1):
+        zp = bundles / f"part-{i:03d}.zip"
+        with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
+            lines = []
+            for r in part:
+                name = Path(r["path"]).name
+                z.write(out / r["path"], name)
+                lines.append(json.dumps(manifest_entry(r, name)))
+            z.writestr("manifest.jsonl", "\n".join(lines) + "\n")
+        print(f"{zp}: {len(part)} files, {zp.stat().st_size // (1024 * 1024)} MB")
+    return 0
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    f = sub.add_parser("fetch")
+    f.add_argument("--out", required=True)
+    f.add_argument("--limit", type=int, default=200, help="new documents to download this run")
+    f.add_argument("--topics", help="comma-separated topic queries (default: built-in list)")
+    f.add_argument("--since", help="earliest document date, YYYY-MM-DD")
+    f.add_argument("--page-size", type=int, default=10)
+    f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
+    b = sub.add_parser("bundle")
+    b.add_argument("--out", required=True)
+    b.add_argument("--max-mb", type=int, default=90, help="per-zip cap (server per-file upload cap is 100MB)")
+    b.add_argument("--max-entry-mb", type=int, default=48, help="skip single files above this (server entry cap is 50MB)")
+    args = p.parse_args()
+    return cmd_fetch(args) if args.cmd == "fetch" else cmd_bundle(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
