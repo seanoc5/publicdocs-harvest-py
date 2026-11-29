@@ -33,6 +33,7 @@ from pathlib import Path
 
 from ..http import get as http_get
 from ..meta import read_meta
+from ..robots import Robots
 
 API = "https://search.worldbank.org/api/v3/wds"
 FIELDS = "id,display_title,docty,count,docdt,pdfurl,txturl,url,repnb,majdocty"
@@ -130,6 +131,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
     offsets = {t: 0 for t in topics}
     exhausted: set[str] = set()
+    robots = Robots()
     added = 0
     with meta_path.open("a") as meta_out:
         while added < args.limit and len(exhausted) < len(topics):
@@ -154,6 +156,9 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                         continue
                     title = (d.get("display_title") or "").strip()
                     rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
+                    if not robots.allowed(src):
+                        print(f"skip (robots.txt): {src}", file=sys.stderr)
+                        continue
                     try:
                         body = http_get(src)
                     except RuntimeError as e:
