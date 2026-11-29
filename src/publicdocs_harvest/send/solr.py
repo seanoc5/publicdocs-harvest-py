@@ -23,7 +23,10 @@ class SolrSender(Sender):
         if auth_env:  # value "user:password", sent as basic auth
             import base64
 
-            self.headers["Authorization"] = "Basic " + base64.b64encode(os.environ[auth_env].encode()).decode()
+            cred = os.environ.get(auth_env)
+            if not cred:
+                raise SystemExit(f"set {auth_env} to user:password for Solr basic auth")
+            self.headers["Authorization"] = "Basic " + base64.b64encode(cred.encode()).decode()
         self.limits = BatchLimits(max_items=1)
 
     def params(self, item: Item) -> list[tuple[str, str]]:

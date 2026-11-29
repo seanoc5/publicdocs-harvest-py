@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,12 +32,17 @@ class Item:
 def load_items(out: Path, source: str) -> list[Item]:
     mod = get_source(source)
     items = []
+    missing = 0
     for rec in read_meta(out / "meta.jsonl"):
         f = out / rec["path"]
         if not f.exists():
+            print(f"missing file for {source}:{rec['id']}: {f}", file=sys.stderr)
+            missing += 1
             continue
         item_id = f"{source}:{rec['id']}"
         entry = mod.manifest_entry(rec, f.name)
         entry["id"] = item_id
         items.append(Item(id=item_id, file=f, size=f.stat().st_size, sha256=rec["sha256"], entry=entry))
+    if missing:
+        print(f"skipped {missing} meta record(s) with missing files", file=sys.stderr)
     return items

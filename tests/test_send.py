@@ -90,3 +90,21 @@ def test_missing_api_key_env_is_a_clear_error(monkeypatch):
     monkeypatch.delenv("NOPE", raising=False)
     with pytest.raises(SystemExit, match="NOPE"):
         make_sender({"type": "corpusminder", "url": "http://x", "corpus": "c", "api_key_env": "NOPE"})
+
+
+def test_missing_file_is_skipped_and_named_on_stderr(wb_folder, capsys):
+    full = load_items(wb_folder, "worldbank")
+    capsys.readouterr()
+    victim = full[0].file
+    victim.unlink()
+    items = load_items(wb_folder, "worldbank")
+    err = capsys.readouterr().err
+    assert len(items) == len(full) - 1
+    assert f"missing file for {full[0].id}: {victim}" in err
+    assert "skipped 1 meta record(s)" in err
+
+
+def test_unset_solr_auth_env_is_a_clear_error(monkeypatch):
+    monkeypatch.delenv("UNSET_VAR", raising=False)
+    with pytest.raises(SystemExit, match="UNSET_VAR"):
+        make_sender({"type": "solr", "url": "http://x", "auth_env": "UNSET_VAR"})
