@@ -4,6 +4,7 @@ A bundle is a zip with `manifest.jsonl` at its root and the harvested files besi
 
 | Field | Required | Meaning |
 |---|---|---|
+| `id` | yes | stable id, `<source>:<publisher id>` (e.g. `worldbank:40008126`); the same document gets the same id on every run and every target |
 | `path` | yes | path of the file inside the zip |
 | `sha256` | yes | hex SHA-256 of the file bytes |
 | `title` | no | the publisher's title (preferred over titles embedded in the file, which are often generic) |

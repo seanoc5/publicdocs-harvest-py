@@ -20,6 +20,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
 | IMF | — | Scrapy | planned |
 | US government | — | API / Scrapy | planned |
+| Search-engine discovery (Brave) | — | Brave Search API | planned |
 
 Adding a source: one module under `src/publicdocs_harvest/sources/` that writes `files/` and `meta.jsonl` into its output folder and produces manifest entries in the shared format ([docs/manifest.md](docs/manifest.md)).
 
@@ -32,6 +33,29 @@ uv run publicdocs-worldbank bundle --out ./data/worldbank
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
+
+### Sending to a target
+
+`publicdocs-send` delivers a source folder to one target named in a TOML config. Each target keeps its own ledger (`sent-<target>.jsonl` beside `meta.jsonl`), so a re-run sends only new or changed files, and a target that is down only delays that target.
+
+```toml
+# targets.toml -- keep it out of version control if it names private hosts
+[targets.local-solr]          # any Solr with the extracting handler (Solr Cell)
+type = "solr"
+url = "http://localhost:8983/solr/publicdocs"
+
+[targets.my-corpusminder]     # a corpusminder account, via its bundle intake API
+type = "corpusminder"
+url = "https://corpusminder.example.org"
+corpus = "policy-docs"
+api_key_env = "CORPUSMINDER_API_KEY"   # the variable's name, never the key
+```
+
+```bash
+uv run publicdocs-send --out ./data/worldbank --source worldbank --config targets.toml --target local-solr --dry-run
+```
+
+Adding a target type: a `Sender` subclass under `src/publicdocs_harvest/send/` with its batch limits and a `send_batch` method.
 
 ## Consumers
 

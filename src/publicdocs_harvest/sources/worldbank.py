@@ -31,7 +31,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import zipfile
 from pathlib import Path
 
 API = "https://search.worldbank.org/api/v3/wds"
@@ -217,36 +216,24 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
 
 
 def cmd_bundle(args: argparse.Namespace) -> int:
+    from ..bundle import plan_parts, split_oversized, write_zip  # lazy: sources/__init__ imports this module
+    from ..items import load_items
+
     out = Path(args.out)
-    recs = [r for r in load_meta(out / "meta.jsonl").values() if (out / r["path"]).exists()]
+    mb = 1024 * 1024
     # corpusminder caps each archive entry at 50MB by default (corpus-intake.max-file-size-bytes).
-    too_big = [r for r in recs if r["bytes"] > args.max_entry_mb * 1024 * 1024]
-    for r in too_big:
-        print(f"skip (over {args.max_entry_mb}MB entry cap): {r['path']} {r['bytes'] // (1024 * 1024)}MB", file=sys.stderr)
-    recs = [r for r in recs if r not in too_big]
+    items, too_big = split_oversized(load_items(out, "worldbank"), args.max_entry_mb * mb)
+    for it in too_big:
+        print(f"skip (over {args.max_entry_mb}MB entry cap): {it.file} {it.size // mb}MB", file=sys.stderr)
     bundles = out / "bundles"
     bundles.mkdir(exist_ok=True)
     for old in bundles.glob("part-*.zip"):
         old.unlink()
-    limit = args.max_mb * 1024 * 1024
-    parts: list[list[dict]] = [[]]
-    size = 0
-    for r in recs:
-        if parts[-1] and size + r["bytes"] > limit:
-            parts.append([])
-            size = 0
-        parts[-1].append(r)
-        size += r["bytes"]
-    for i, part in enumerate(parts, 1):
+    for i, part in enumerate(plan_parts(items, args.max_mb * mb), 1):
         zp = bundles / f"part-{i:03d}.zip"
-        with zipfile.ZipFile(zp, "w", zipfile.ZIP_STORED) as z:
-            lines = []
-            for r in part:
-                name = Path(r["path"]).name
-                z.write(out / r["path"], name)
-                lines.append(json.dumps(manifest_entry(r, name)))
-            z.writestr("manifest.jsonl", "\n".join(lines) + "\n")
-        print(f"{zp}: {len(part)} files, {zp.stat().st_size // (1024 * 1024)} MB")
+        with zp.open("wb") as fp:
+            write_zip(part, fp)
+        print(f"{zp}: {len(part)} files, {zp.stat().st_size // mb} MB")
     return 0
 
 
