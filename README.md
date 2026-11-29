@@ -19,7 +19,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 |---|---|---|---|
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
 | IMF | — | Scrapy | planned |
-| US government | — | API / Scrapy | planned |
+| US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
 Adding a source: one module under `src/publicdocs_harvest/sources/` that writes `files/` and `meta.jsonl` into its output folder and produces manifest entries in the shared format ([docs/manifest.md](docs/manifest.md)).
@@ -33,6 +33,14 @@ uv run publicdocs-worldbank bundle --out ./data/worldbank
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
+
+### US government publications (GovInfo)
+
+```bash
+export GOVINFO_API_KEY=...   # free, https://api.data.gov/signup/ ; without it DEMO_KEY allows only ~10 requests/hour
+uv run publicdocs-govinfo fetch --out ./data/govinfo --limit 20                        # congressional reports (CRPT)
+uv run publicdocs-govinfo fetch --out ./data/govinfo-gao --collection GAOREPORTS --limit 20
+```
 
 ### Simple search discovery (Brave)
 

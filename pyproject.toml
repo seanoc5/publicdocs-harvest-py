@@ -11,6 +11,7 @@ dependencies = []
 publicdocs-worldbank = "publicdocs_harvest.sources.worldbank:main"
 publicdocs-send = "publicdocs_harvest.send.cli:main"
 publicdocs-brave = "publicdocs_harvest.sources.brave:main"
+publicdocs-govinfo = "publicdocs_harvest.sources.govinfo:main"
 publicdocs-research = "publicdocs_harvest.research:main"
 
 [dependency-groups]
