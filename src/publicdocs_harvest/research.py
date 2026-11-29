@@ -31,7 +31,8 @@ def run_research(url: str, api_key: str, forum: int, topic: int, queries: list[s
     resp = post(f"{url.rstrip('/')}/api/forums/{forum}/research-packs/{topic}/searches",
                 json.dumps(body).encode(),
                 {"Content-Type": "application/json", "Accept": "application/json",
-                 "Authorization": f"Bearer {api_key}"})
+                 "Authorization": f"Bearer {api_key}"},
+                retries=1)  # corpusminder answers 429/503 for "quota used up" / "research off": not transient
     return json.loads(resp or b"{}")
 
 
