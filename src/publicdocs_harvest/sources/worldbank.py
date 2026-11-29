@@ -108,14 +108,24 @@ def https(url: str | None) -> str | None:
     return "https://" + url[len("http://"):] if url.startswith("http://") else url
 
 
+def split_csv(text: str | None, default: list[str]) -> list[str]:
+    return [t.strip() for t in text.split(",") if t.strip()] if text else list(default)
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
+    if args.list_doc_types:
+        print("\n".join(DEFAULT_DOC_TYPES))
+        return 0
+    if not args.out:
+        print("error: --out is required", file=sys.stderr)
+        return 2
     out = Path(args.out)
     files_dir = out / "files"
     files_dir.mkdir(parents=True, exist_ok=True)
     meta_path = out / "meta.jsonl"
     seen = {str(r["id"]): r for r in read_meta(meta_path)}
-    topics = DEFAULT_TOPICS if not args.topics else [t.strip() for t in args.topics.split(",") if t.strip()]
-    doc_types = DEFAULT_DOC_TYPES
+    topics = split_csv(args.topics, DEFAULT_TOPICS)
+    doc_types = split_csv(args.doc_types, DEFAULT_DOC_TYPES)
 
     # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
     offsets = {t: 0 for t in topics}
@@ -218,9 +228,11 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
-    f.add_argument("--out", required=True)
+    f.add_argument("--out", help="output folder (required unless --list-doc-types)")
     f.add_argument("--limit", type=int, default=200, help="new documents to download this run")
     f.add_argument("--topics", help="comma-separated topic queries (default: built-in list)")
+    f.add_argument("--doc-types", help="comma-separated document types (default: built-in list)")
+    f.add_argument("--list-doc-types", action="store_true", help="print the default document types and exit")
     f.add_argument("--since", help="earliest document date, YYYY-MM-DD")
     f.add_argument("--page-size", type=int, default=10)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")

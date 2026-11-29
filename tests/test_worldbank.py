@@ -61,3 +61,47 @@ def test_get_retries_503_then_succeeds(monkeypatch):
     assert http.get("http://x.test/a") == b"ok"
     assert len(seen) == 2 and sleeps == [2]
     assert seen[0] == http.USER_AGENT
+
+
+def _capture_urls(monkeypatch):
+    from publicdocs_harvest.sources import worldbank
+
+    urls = []
+
+    def fake_get(url, **kw):
+        urls.append(url)
+        return b'{"documents": {}}'
+
+    monkeypatch.setattr(worldbank, "http_get", fake_get)
+    return worldbank, urls
+
+
+def test_doc_types_override_sent_to_api(monkeypatch, tmp_path):
+    worldbank, urls = _capture_urls(monkeypatch)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x",
+                                      "--doc-types", "Policy Note, Brief"])
+    worldbank.main()
+    assert urls and "docty_exact=Policy+Note^Brief" in urls[0]
+
+
+def test_default_doc_types_unchanged(monkeypatch, tmp_path):
+    worldbank, urls = _capture_urls(monkeypatch)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x"])
+    worldbank.main()
+    assert "^".join(worldbank.DEFAULT_DOC_TYPES).replace(" ", "+") in urls[0]
+
+
+def test_list_doc_types_prints_defaults(monkeypatch, capsys):
+    import sys
+
+    from publicdocs_harvest.sources import worldbank
+
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--list-doc-types"])
+    assert worldbank.main() == 0
+    assert capsys.readouterr().out.split("\n")[:-1] == worldbank.DEFAULT_DOC_TYPES
