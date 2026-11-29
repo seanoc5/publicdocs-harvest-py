@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -13,6 +14,32 @@ class HttpError(RuntimeError):
     def __init__(self, status: int, body: str, url: str):
         super().__init__(f"HTTP {status} from {url}: {body[:500]}")
         self.status = status
+
+
+def get(url: str, timeout: int = 120, retries: int = 3) -> bytes:
+    """GET ``url``, retrying transient failures (connection errors, timeouts, HTTP 429 and 5xx).
+
+    Other HTTP errors (404, 403, 410, ...) raise ``HttpError`` immediately. When retries are
+    exhausted the last failure is raised (``HttpError`` or ``RuntimeError``).
+    """
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    last: Exception | None = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            err = HttpError(e.code, e.read().decode("utf-8", "replace"), url)
+            if e.code != 429 and e.code < 500:
+                raise err from None
+            last = err
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = e
+        if attempt < retries - 1:
+            time.sleep(2 * (attempt + 1))
+    if isinstance(last, HttpError):
+        raise last
+    raise RuntimeError(f"GET failed after {retries} attempts: {url}: {last}")
 
 
 def post(url: str, data: bytes, headers: dict[str, str], timeout: int = 300) -> bytes:
