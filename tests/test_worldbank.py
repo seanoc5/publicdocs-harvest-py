@@ -19,3 +19,45 @@ def test_manifest_entry_tags_and_title():
     assert "source:worldbank" in entry["tags"]
     assert "year:2024" in entry["tags"]
     assert "country:Kenya" in entry["tags"]
+
+
+def test_get_404_not_retried(fake_server, monkeypatch):
+    import pytest
+
+    from publicdocs_harvest import http
+
+    base, calls, _state = fake_server
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    with pytest.raises(http.HttpError) as ei:
+        http.get(base + "/missing")
+    assert ei.value.status == 404
+    assert len(calls) == 1
+
+
+def test_get_retries_503_then_succeeds(monkeypatch):
+    import io
+    import urllib.error
+
+    from publicdocs_harvest import http
+
+    seen = []
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_open(req, timeout):
+        seen.append(req.get_header("User-agent"))
+        if len(seen) == 1:
+            raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, io.BytesIO(b"busy"))
+        return R(b"ok")
+
+    sleeps = []
+    monkeypatch.setattr(http.urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr(http.time, "sleep", sleeps.append)
+    assert http.get("http://x.test/a") == b"ok"
+    assert len(seen) == 2 and sleeps == [2]
+    assert seen[0] == http.USER_AGENT

@@ -28,13 +28,13 @@ import json
 import re
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
+from ..http import get as http_get
+from ..meta import read_meta
+
 API = "https://search.worldbank.org/api/v3/wds"
-USER_AGENT = "publicdocs-harvest/0.1 (+https://github.com/seanoc5/publicdocs-harvest-py)"
 FIELDS = "id,display_title,docty,count,docdt,pdfurl,txturl,url,repnb,majdocty"
 
 # Topic queries derived from fand-guide's balance-sheet vocabulary (CW = PA + NC + RW,
@@ -92,19 +92,6 @@ def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: st
     return json.loads(http_get(url, timeout=60))
 
 
-def http_get(url: str, timeout: int = 120) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    last: Exception | None = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
-        except (urllib.error.URLError, TimeoutError) as e:
-            last = e
-            time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"GET failed after retries: {url}: {last}")
-
-
 def docs_of(page: dict) -> list[dict]:
     docs = page.get("documents", {})
     return [v for k, v in docs.items() if k != "facets" and isinstance(v, dict)]
@@ -121,22 +108,12 @@ def https(url: str | None) -> str | None:
     return "https://" + url[len("http://"):] if url.startswith("http://") else url
 
 
-def load_meta(meta_path: Path) -> dict[str, dict]:
-    seen: dict[str, dict] = {}
-    if meta_path.exists():
-        for line in meta_path.read_text().splitlines():
-            if line.strip():
-                rec = json.loads(line)
-                seen[rec["id"]] = rec
-    return seen
-
-
 def cmd_fetch(args: argparse.Namespace) -> int:
     out = Path(args.out)
     files_dir = out / "files"
     files_dir.mkdir(parents=True, exist_ok=True)
     meta_path = out / "meta.jsonl"
-    seen = load_meta(meta_path)
+    seen = {str(r["id"]): r for r in read_meta(meta_path)}
     topics = DEFAULT_TOPICS if not args.topics else [t.strip() for t in args.topics.split(",") if t.strip()]
     doc_types = DEFAULT_DOC_TYPES
 
