@@ -1,0 +1,15 @@
+{
+  "count": 2,
+  "message": null,
+  "nextPage": "https://api.govinfo.gov/collections/CRPT/2023-01-01T00:00:00Z?offsetMark=ABC&pageSize=2",
+  "previousPage": null,
+  "packages": [
+    {"congress": "119", "dateIssued": "2026-11-17", "docClass": "HRPT", "lastModified": "2026-11-28T12:41:01Z",
+     "packageId": "CRPT-119hrpt879", "packageLink": "https://api.govinfo.gov/packages/CRPT-119hrpt879/summary",
+     "title": "LESS BUREAUCRACY, BETTER FAMILY ENGAGEMENT ACT"},
+    {"congress": "119", "dateIssued": "2026-11-17", "docClass": "SRPT", "lastModified": "2026-11-28T12:51:04Z",
+     "packageId": "CRPT-119srpt12", "packageLink": "https://api.govinfo.gov/packages/CRPT-119srpt12/summary",
+     "title": "A Senate  Report"},
+    {"title": "no id, ignored"}
+  ]
+}
