@@ -2,6 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
+from publicdocs_harvest.http import HttpError
 from publicdocs_harvest.items import load_items
 from publicdocs_harvest.sources import get_source, govinfo
 
@@ -35,16 +36,18 @@ def test_manifest_entry_tags():
     ]
 
 
-def fake_http(monkeypatch, calls, fail_pdf=()):
-    def get(url, key, timeout=120):
-        calls.append((url, key))
+def fake_http(monkeypatch, calls, fail_pdf=None):
+    fail_pdf = fail_pdf or {}
+    def get(url, timeout=120, headers=None, retry_429=True, **kw):
+        assert retry_429 is False
+        calls.append((url, headers["X-Api-Key"]))
         if "/collections/" in url:  # fixture page first, then an empty one (the fixture's nextPage)
             return FIXTURE.read_bytes() if "offsetMark=*" in url else b'{"packages": []}'
         pid = url.split("/packages/")[1].split("/")[0]
         if pid in fail_pdf:
-            raise RuntimeError("HTTP 404")
+            raise fail_pdf[pid]
         return b"%PDF-1.4 " + pid.encode()
-    monkeypatch.setattr(govinfo, "http_get", get)
+    monkeypatch.setattr(govinfo, "get", get)
     monkeypatch.setattr(govinfo, "Robots", lambda: type("R", (), {"allowed": lambda self, u: True})())
 
 
@@ -71,14 +74,46 @@ def test_fetch_resume_and_demo_key(tmp_path, monkeypatch, capsys):
     assert pdf_calls == ["https://api.govinfo.gov/packages/CRPT-119srpt12/pdf"]
 
 
+def test_dropped_connection_skips_document(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GOVINFO_API_KEY", "k")
+    fake_http(monkeypatch, [], fail_pdf={"CRPT-119hrpt879": RuntimeError("GET failed after 3 attempts: reset")})
+    assert govinfo.cmd_fetch(args(tmp_path)) == 0
+    assert "skip CRPT-119hrpt879" in capsys.readouterr().err
+    ids = [json.loads(x)["id"] for x in (tmp_path / "meta.jsonl").read_text().splitlines()]
+    assert ids == ["CRPT-119srpt12"]
+
+
+def test_shared_get_retries_dropped_reads(monkeypatch):
+    from publicdocs_harvest import http
+    monkeypatch.setattr(http.time, "sleep", lambda s: None)
+    seq = [ConnectionResetError("reset"), http_client_incomplete(), b"ok"]
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self):
+            v = seq.pop(0)
+            if isinstance(v, Exception):
+                raise v
+            return v
+    monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout: Resp())
+    assert http.get("http://x.test/a", headers={"X-Api-Key": "k"}) == b"ok"
+
+
+def http_client_incomplete():
+    import http.client
+
+    return http.client.IncompleteRead(b"x")
+
+
 def test_rate_limit_stops_cleanly(tmp_path, monkeypatch):
     monkeypatch.setenv("GOVINFO_API_KEY", "k")
 
-    def get(url, key, timeout=120):
+    def get(url, timeout=120, headers=None, retry_429=True, **kw):
         if "/collections/" in url:
             return FIXTURE.read_bytes()
-        raise govinfo.RateLimited("429")
-    monkeypatch.setattr(govinfo, "http_get", get)
+        raise HttpError(429, "over quota", url)
+    monkeypatch.setattr(govinfo, "get", get)
     monkeypatch.setattr(govinfo, "Robots", lambda: type("R", (), {"allowed": lambda self, u: True})())
     assert govinfo.cmd_fetch(args(tmp_path)) == 0
     assert (tmp_path / "meta.jsonl").read_text() == ""

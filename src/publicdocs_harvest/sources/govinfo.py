@@ -24,11 +24,9 @@ import os
 import re
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-from ..http import USER_AGENT
+from ..http import HttpError, get
 from ..meta import read_meta
 from .brave import Robots
 
@@ -51,23 +49,14 @@ def api_key() -> str:
     return key
 
 
-def http_get(url: str, key: str, timeout: int = 120) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "X-Api-Key": key})
-    last: Exception | None = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                raise RateLimited(f"rate limited (HTTP 429) at {url}") from None
-            if e.code < 500:
-                raise RuntimeError(f"HTTP {e.code} from {url}") from None
-            last = e
-        except (urllib.error.URLError, TimeoutError) as e:
-            last = e
-        time.sleep(2 * (attempt + 1))
-    raise RuntimeError(f"GET failed after retries: {url}: {last}")
+def api_get(url: str, key: str, timeout: int = 120) -> bytes:
+    """Shared retrying GET with the API key header; 429 (hourly quota used up) raises RateLimited, not retried."""
+    try:
+        return get(url, timeout=timeout, headers={"X-Api-Key": key}, retry_429=False)
+    except HttpError as e:
+        if e.status == 429:
+            raise RateLimited(f"rate limited (HTTP 429) at {url}") from None
+        raise
 
 
 def list_url(collection: str, since: str, page_size: int) -> str:
@@ -115,7 +104,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     try:
         with meta_path.open("a") as meta_out:
             while url and added < args.limit:
-                pkgs, url = parse_page(json.loads(http_get(url, key, 60)))
+                pkgs, url = parse_page(json.loads(api_get(url, key, 60)))
                 time.sleep(args.delay)
                 if not pkgs:
                     break
@@ -130,7 +119,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                         print(f"skip {pid}: disallowed by robots.txt", file=sys.stderr)
                         continue
                     try:
-                        body = http_get(src, key)
+                        body = api_get(src, key)
                     except RuntimeError as e:
                         if isinstance(e, RateLimited):
                             raise

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import time
 import urllib.error
 import urllib.request
@@ -16,13 +17,17 @@ class HttpError(RuntimeError):
         self.status = status
 
 
-def get(url: str, timeout: int = 120, retries: int = 3) -> bytes:
-    """GET ``url``, retrying transient failures (connection errors, timeouts, HTTP 429 and 5xx).
+def get(url: str, timeout: int = 120, retries: int = 3, headers: dict[str, str] | None = None,
+        retry_429: bool = True) -> bytes:
+    """GET ``url``, retrying transient failures (connection errors, dropped/short reads, timeouts, HTTP 429 and 5xx).
+
+    ``headers`` are sent in addition to the project User-Agent. ``retry_429=False`` raises ``HttpError``
+    at once on 429 (for APIs where it means a used-up quota rather than a brief throttle).
 
     Other HTTP errors (404, 403, 410, ...) raise ``HttpError`` immediately. When retries are
     exhausted the last failure is raised (``HttpError`` or ``RuntimeError``).
     """
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
     last: Exception | None = None
     for attempt in range(retries):
         try:
@@ -30,10 +35,10 @@ def get(url: str, timeout: int = 120, retries: int = 3) -> bytes:
                 return resp.read()
         except urllib.error.HTTPError as e:
             err = HttpError(e.code, e.read().decode("utf-8", "replace"), url)
-            if e.code != 429 and e.code < 500:
+            if (e.code == 429 and not retry_429) or (e.code != 429 and e.code < 500):
                 raise err from None
             last = err
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             last = e
         if attempt < retries - 1:
             time.sleep(2 * (attempt + 1))
