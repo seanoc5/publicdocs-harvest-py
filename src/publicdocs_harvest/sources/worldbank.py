@@ -31,7 +31,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from ..countries import iso3_tags
+from ..countries import iso3_tags, name_for_iso3
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -76,7 +76,8 @@ DEFAULT_DOC_TYPES = [
 ]
 
 
-def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: str | None) -> dict:
+def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: str | None,
+             until: str | None = None, country: str | None = None) -> dict:
     params = {
         "format": "json",
         "qterm": topic,
@@ -90,6 +91,10 @@ def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: st
     }
     if since:
         params["strdate"] = since
+    if until:
+        params["enddate"] = until
+    if country:
+        params["count_exact"] = country
     url = API + "?" + urllib.parse.urlencode(params, safe="^")
     return json.loads(http_get(url, timeout=60))
 
@@ -114,12 +119,92 @@ def split_csv(text: str | None, default: list[str]) -> list[str]:
     return [t.strip() for t in text.split(",") if t.strip()] if text else list(default)
 
 
+def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -> int:
+    """One query pass (optionally restricted to one country); returns documents added."""
+    # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
+    offsets = {t: 0 for t in topics}
+    exhausted: set[str] = set()
+    added = 0
+    while added < args.limit and len(exhausted) < len(topics):
+        for topic in topics:
+            if topic in exhausted or added >= args.limit:
+                continue
+            page = api_page(topic, doc_types, offsets[topic], args.page_size, args.since, args.until, country)
+            time.sleep(args.delay)
+            batch = docs_of(page)
+            offsets[topic] += args.page_size
+            if not batch or offsets[topic] >= int(page.get("total", 0)):
+                exhausted.add(topic)
+            for d in batch:
+                if added >= args.limit:
+                    break
+                doc_id = str(d.get("id", "")).strip()
+                if not doc_id or doc_id in seen:
+                    continue
+                pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
+                src, ext = (pdf, ".pdf") if pdf else (txt, ".txt")
+                if not src:
+                    continue
+                title = (d.get("display_title") or "").strip()
+                rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
+                if not robots.allowed(src):
+                    print(f"skip (robots.txt): {src}", file=sys.stderr)
+                    continue
+                try:
+                    body = http_get(src)
+                except RuntimeError as e:
+                    print(f"skip {doc_id}: {e}", file=sys.stderr)
+                    continue
+                time.sleep(args.delay)
+                if ext == ".pdf" and not body.startswith(b"%PDF"):
+                    print(f"skip {doc_id}: not a PDF ({len(body)} bytes)", file=sys.stderr)
+                    continue
+                (out / rel).write_bytes(body)
+                rec = {
+                    "id": doc_id,
+                    "path": rel,
+                    "title": title,
+                    "docty": d.get("docty"),
+                    "country": d.get("count"),
+                    "date": (d.get("docdt") or "")[:10],
+                    "topic": topic,
+                    "url": https(d.get("url")),
+                    "source_url": src,
+                    "repnb": d.get("repnb"),
+                    "bytes": len(body),
+                    "sha256": hashlib.sha256(body).hexdigest(),
+                }
+                meta_out.write(json.dumps(rec) + "\n")
+                meta_out.flush()
+                seen[doc_id] = rec
+                added += 1
+                print(f"[{added}/{args.limit}] {rec['date']} {rec['docty']} | {rec['country']} | {title[:80]}")
+    return added
+
+
+def country_names(text: str | None) -> list[str]:
+    """ISO3 codes (comma-separated) -> WDS country names; ValueError on an unknown code."""
+    names = []
+    for code in split_csv(text, []):
+        name = name_for_iso3(code)
+        if not name:
+            raise ValueError(f"unknown ISO3 country code: {code!r}")
+        if name not in names:
+            names.append(name)
+    return names
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
     if args.list_doc_types:
         print("\n".join(DEFAULT_DOC_TYPES))
         return 0
     if not args.out:
         print("error: --out is required", file=sys.stderr)
+        return 2
+    try:
+        names = country_names(args.countries)
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
         return 2
     out = Path(args.out)
     files_dir = out / "files"
@@ -129,66 +214,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     topics = split_csv(args.topics, DEFAULT_TOPICS)
     doc_types = split_csv(args.doc_types, DEFAULT_DOC_TYPES)
 
-    # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
-    offsets = {t: 0 for t in topics}
-    exhausted: set[str] = set()
     robots = Robots()
     added = 0
     with meta_path.open("a") as meta_out:
-        while added < args.limit and len(exhausted) < len(topics):
-            for topic in topics:
-                if topic in exhausted or added >= args.limit:
-                    continue
-                page = api_page(topic, doc_types, offsets[topic], args.page_size, args.since)
-                time.sleep(args.delay)
-                batch = docs_of(page)
-                offsets[topic] += args.page_size
-                if not batch or offsets[topic] >= int(page.get("total", 0)):
-                    exhausted.add(topic)
-                for d in batch:
-                    if added >= args.limit:
-                        break
-                    doc_id = str(d.get("id", "")).strip()
-                    if not doc_id or doc_id in seen:
-                        continue
-                    pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
-                    src, ext = (pdf, ".pdf") if pdf else (txt, ".txt")
-                    if not src:
-                        continue
-                    title = (d.get("display_title") or "").strip()
-                    rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
-                    if not robots.allowed(src):
-                        print(f"skip (robots.txt): {src}", file=sys.stderr)
-                        continue
-                    try:
-                        body = http_get(src)
-                    except RuntimeError as e:
-                        print(f"skip {doc_id}: {e}", file=sys.stderr)
-                        continue
-                    time.sleep(args.delay)
-                    if ext == ".pdf" and not body.startswith(b"%PDF"):
-                        print(f"skip {doc_id}: not a PDF ({len(body)} bytes)", file=sys.stderr)
-                        continue
-                    (out / rel).write_bytes(body)
-                    rec = {
-                        "id": doc_id,
-                        "path": rel,
-                        "title": title,
-                        "docty": d.get("docty"),
-                        "country": d.get("count"),
-                        "date": (d.get("docdt") or "")[:10],
-                        "topic": topic,
-                        "url": https(d.get("url")),
-                        "source_url": src,
-                        "repnb": d.get("repnb"),
-                        "bytes": len(body),
-                        "sha256": hashlib.sha256(body).hexdigest(),
-                    }
-                    meta_out.write(json.dumps(rec) + "\n")
-                    meta_out.flush()
-                    seen[doc_id] = rec
-                    added += 1
-                    print(f"[{added}/{args.limit}] {rec['date']} {rec['docty']} | {rec['country']} | {title[:80]}")
+        # --limit applies per country; without --countries there is one unfiltered pass.
+        for country in names or [None]:
+            if country:
+                print(f"== {country} ==")
+            added += _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots)
     print(f"done: {added} new documents, {len(seen)} total in {meta_path}")
     return 0
 
@@ -241,6 +274,9 @@ def main() -> int:
     f.add_argument("--doc-types", help="comma-separated document types (default: built-in list)")
     f.add_argument("--list-doc-types", action="store_true", help="print the default document types and exit")
     f.add_argument("--since", help="earliest document date, YYYY-MM-DD")
+    f.add_argument("--until", help="latest document date, YYYY-MM-DD")
+    f.add_argument("--countries", help="comma-separated ISO3 codes, e.g. BOL,USA,BRA; one query per country, "
+                   "so --limit applies per country (default: no country filter)")
     f.add_argument("--page-size", type=int, default=10)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
     b = sub.add_parser("bundle")
