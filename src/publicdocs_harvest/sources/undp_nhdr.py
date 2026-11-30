@@ -174,7 +174,8 @@ def read_report(it: dict, robots, throttle: Throttle) -> dict | None:
     return {**it, "date": page["date"], "pdf": pdf} if pdf and page["date"] else None
 
 
-def recent_untagged(robots, throttle: Throttle, since: str | None, max_pages: int) -> dict[str, list[dict]]:
+def recent_untagged(robots, throttle: Throttle, since: str | None, max_pages: int,
+                    only: set[str] | None = None) -> dict[str, list[dict]]:
     """ISO3 -> reports found by name in the title/tagline, walking the unfiltered listing newest first.
 
     Recent reports are often not tagged with a country on the site, so the per-country listing misses
@@ -191,6 +192,8 @@ def recent_untagged(robots, throttle: Throttle, since: str | None, max_pages: in
         for it in items:
             codes = countries_in_text(f"{it['title']} {it['tagline']}")
             if len(codes) != 1:  # none (global/regional) or ambiguous: leave to the per-country listing
+                continue
+            if only and codes[0] not in only:
                 continue
             rep = read_report(it, robots, throttle)
             if rep and (not since or rep["date"] >= since):
@@ -233,7 +236,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         return 1
     facets = parse_country_facets(body.decode("utf-8", "replace"))
     # Reports named after a country but not tagged with it on the site (mostly the newest ones).
-    untagged = recent_untagged(robots, throttle, args.since, args.max_listing_pages)
+    untagged = recent_untagged(robots, throttle, args.since, args.max_listing_pages, set(wanted))
     targets = [c for c in wanted if c in facets or c in untagged] if wanted else sorted(set(facets) | set(untagged))
     for c in wanted:
         if c not in targets:
