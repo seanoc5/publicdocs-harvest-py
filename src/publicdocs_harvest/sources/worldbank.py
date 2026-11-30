@@ -38,7 +38,7 @@ from ..meta import read_meta
 from ..robots import Robots
 
 API = "https://search.worldbank.org/api/v3/wds"
-FIELDS = "id,display_title,docty,count,docdt,pdfurl,txturl,url,repnb,majdocty"
+FIELDS = "id,display_title,docty,count,docdt,pdfurl,txturl,url,repnb,majdocty,lang"
 
 # Topic queries derived from fand-guide's balance-sheet vocabulary (CW = PA + NC + RW,
 # RW = HR + SI, SI = SR - DM, cross-border claims) plus the policy debates around them.
@@ -76,13 +76,26 @@ DEFAULT_DOC_TYPES = [
     "Report",
 ]
 
+# --preset country-reports: analytical country documents only (no procurement or safeguard
+# paperwork). Names as in the API's docty facet.
+PRESETS = {
+    "country-reports": [
+        "Country Economic Memorandum",
+        "Systematic Country Diagnostic",
+        "Country Partnership Framework",
+        "Public Expenditure Review",
+        "Poverty Assessment",
+        "Country Climate and Development Report",
+        "Policy Note",
+        "Economic Updates and Modeling",
+    ],
+}
 
-def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: str | None,
-             until: str | None = None, country: str | None = None) -> dict:
+
+def api_page(topic: str | None, doc_types: list[str], offset: int, rows: int, since: str | None,
+             until: str | None = None, country: str | None = None, lang: str | None = "English") -> dict:
     params = {
         "format": "json",
-        "qterm": topic,
-        "lang_exact": "English",
         "docty_exact": "^".join(doc_types),
         "srt": "docdt",
         "order": "desc",
@@ -90,10 +103,16 @@ def api_page(topic: str, doc_types: list[str], offset: int, rows: int, since: st
         "rows": str(rows),
         "os": str(offset),
     }
+    if topic:  # no qterm = every document matching the other filters
+        params["qterm"] = topic
+    if lang:
+        params["lang_exact"] = lang
+    # The API treats a lone strdate as "that calendar year only", which made newest-first runs
+    # return December of the --since year. Always send an end date.
     if since:
         params["strdate"] = since
-    if until:
-        params["enddate"] = until
+    if since or until:
+        params["enddate"] = until or time.strftime("%Y-%m-%d")
     if country:
         params["count_exact"] = country
     url = API + "?" + urllib.parse.urlencode(params, safe="^")
@@ -140,6 +159,7 @@ def _download(doc_id: str, src: str, ext: str, robots, delay: float):
 def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -> int:
     """One query pass (optionally restricted to one country); returns documents added."""
     # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
+    # A None topic is the no-topic query (newest documents of any subject).
     offsets = {t: 0 for t in topics}
     exhausted: set[str] = set()
     added = 0
@@ -147,7 +167,8 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
         for topic in topics:
             if topic in exhausted or added >= args.limit:
                 continue
-            page = api_page(topic, doc_types, offsets[topic], args.page_size, args.since, args.until, country)
+            page = api_page(topic, doc_types, offsets[topic], args.page_size, args.since, args.until, country,
+                            args.lang_filter)
             time.sleep(args.delay)
             batch = docs_of(page)
             offsets[topic] += args.page_size
@@ -179,7 +200,8 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
                     "docty": d.get("docty"),
                     "country": d.get("count"),
                     "date": (d.get("docdt") or "")[:10],
-                    "topic": topic,
+                    "topic": topic or "",
+                    "lang": d.get("lang"),
                     "url": https(d.get("url")),
                     "source_url": src,
                     "repnb": d.get("repnb"),
@@ -210,7 +232,7 @@ def country_names(text: str | None) -> list[str]:
 
 def cmd_fetch(args: argparse.Namespace) -> int:
     if args.list_doc_types:
-        print("\n".join(DEFAULT_DOC_TYPES))
+        print("\n".join(PRESETS[args.preset] if args.preset else DEFAULT_DOC_TYPES))
         return 0
     if not args.out:
         print("error: --out is required", file=sys.stderr)
@@ -225,8 +247,13 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     files_dir.mkdir(parents=True, exist_ok=True)
     meta_path = out / "meta.jsonl"
     seen = {str(r["id"]): r for r in read_meta(meta_path)}
-    topics = split_csv(args.topics, DEFAULT_TOPICS)
-    doc_types = split_csv(args.doc_types, DEFAULT_DOC_TYPES)
+    if args.topics is not None and not args.topics.strip():
+        topics = [None]  # --topics "": drop the topic query entirely
+    else:
+        topics = split_csv(args.topics, DEFAULT_TOPICS)
+    preset = PRESETS[args.preset] if args.preset else DEFAULT_DOC_TYPES
+    doc_types = split_csv(args.doc_types, preset)
+    args.lang_filter = None if args.lang.strip().lower() == "any" else args.lang.strip()
 
     robots = Robots()
     added = 0
@@ -241,7 +268,11 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
-    tags = ["source:worldbank", f"id:worldbank:{rec['id']}", f"wb-id:{rec['id']}", f"topic:{rec['topic']}"]
+    tags = ["source:worldbank", f"id:worldbank:{rec['id']}", f"wb-id:{rec['id']}"]
+    if rec.get("topic"):
+        tags.append(f"topic:{rec['topic']}")
+    if rec.get("lang"):
+        tags.append(f"lang:{rec['lang']}")
     if rec.get("docty"):
         tags.append(f"docty:{rec['docty']}")
     if rec.get("country"):
@@ -284,9 +315,14 @@ def main() -> int:
     f = sub.add_parser("fetch")
     f.add_argument("--out", help="output folder (required unless --list-doc-types)")
     f.add_argument("--limit", type=int, default=200, help="new documents to download this run")
-    f.add_argument("--topics", help="comma-separated topic queries (default: built-in list)")
+    f.add_argument("--topics", help="comma-separated topic queries (default: built-in list; "
+                   '"" = no topic query, newest documents of any subject)')
     f.add_argument("--doc-types", help="comma-separated document types (default: built-in list)")
-    f.add_argument("--list-doc-types", action="store_true", help="print the default document types and exit")
+    f.add_argument("--preset", choices=sorted(PRESETS),
+                   help="document-type preset (country-reports: CEM, SCD, CPF, PER, poverty, CCDR, policy notes, "
+                   "economic updates); --doc-types overrides it")
+    f.add_argument("--lang", default="English", help='document language (default: English; "any" keeps all)')
+    f.add_argument("--list-doc-types", action="store_true", help="print the document types (of --preset) and exit")
     f.add_argument("--since", help="earliest document date, YYYY-MM-DD")
     f.add_argument("--until", help="latest document date, YYYY-MM-DD")
     f.add_argument("--countries", help="comma-separated ISO3 codes, e.g. BOL,USA,BRA; one query per country, "

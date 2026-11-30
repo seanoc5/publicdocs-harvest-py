@@ -32,6 +32,8 @@ uv run publicdocs-worldbank fetch  --out ./data/worldbank --limit 50
 uv run publicdocs-worldbank bundle --out ./data/worldbank
 # Country report pull: ISO3 codes and a date window (one query per country, so --limit applies per country)
 uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,USA,BRA --since 2020-01-01 --until 2024-12-31 --limit 20
+# Newest analytical country reports, no topic filter, English only (--lang any keeps all languages)
+uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,SUR --since 2021-01-01 --preset country-reports --topics "" --limit 5
 # Override the document-type filter with --doc-types "Policy Note,Brief"; --list-doc-types shows the defaults.
 ```
 
