@@ -47,6 +47,14 @@ def test_find_page_accepts_only_url_ending_cid(monkeypatch):
     assert imf.find_page("Bolivia", "999999", "k") is None  # no URL ends -999999
 
 
+def test_find_page_rejects_lookalike_host(monkeypatch):
+    hit = {"url": "https://notimf.org/en/publications/cr/Issues/2025/01/01/bolivia-567384"}
+    monkeypatch.setattr(imf, "brave_search", lambda *a, **k: [hit])
+    assert imf.find_page("Bolivia", "567384", "k") is None
+    hit["url"] = hit["url"].replace("notimf.org", "www.imf.org")
+    assert imf.find_page("Bolivia", "567384", "k") == hit["url"]
+
+
 def test_pdf_href_first_publications_link():
     html = (FIX / "imf_cr_page.html").read_text()
     assert imf.pdf_href(html, PAGE) == "https://www.imf.org/-/media/files/publications/cr/2025/english/1bolea2025002-print-pdf.pdf"

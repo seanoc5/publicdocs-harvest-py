@@ -90,7 +90,7 @@ def find_page(country: str, content_id: str, key: str, api: str | None = None) -
     hits = brave_search(f"site:imf.org/en/publications/cr {content_id} {country}", key, 10, [], **kw)
     for hit in hits:
         parts = urllib.parse.urlsplit(hit["url"])
-        if parts.netloc.endswith("imf.org") and "/en/publications/cr/" in parts.path \
+        if (parts.netloc == "imf.org" or parts.netloc.endswith(".imf.org")) and "/en/publications/cr/" in parts.path \
                 and parts.path.rstrip("/").endswith("-" + content_id):
             return hit["url"]
     return None
