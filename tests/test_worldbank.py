@@ -156,3 +156,7 @@ def test_iso3_multiple_and_comma_names():
 
 def test_no_country_no_iso3():
     assert not [t for t in _wb(None) if t.startswith(("iso3:", "country:"))]
+
+
+def test_bare_congo_is_ambiguous_no_tag():
+    assert not [t for t in _wb("Congo") if t.startswith("iso3:")]

@@ -55,7 +55,7 @@ CHN|China
 COL|Colombia
 COM|Comoros
 COD|Congo, Democratic Republic of|Congo, Dem. Rep.|Democratic Republic of Congo|Democratic Republic of the Congo
-COG|Congo, Republic of|Congo, Rep.|Republic of Congo|Congo
+COG|Congo, Republic of|Congo, Rep.|Republic of Congo
 CRI|Costa Rica
 CIV|Cote d'Ivoire|Côte d'Ivoire|Ivory Coast
 HRV|Croatia
