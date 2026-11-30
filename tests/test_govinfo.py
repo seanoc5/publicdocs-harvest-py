@@ -186,3 +186,22 @@ def test_search_uses_single_attempt(monkeypatch):
     else:
         raise AssertionError("expected RateLimited")
     assert seen["retries"] == 1
+
+
+def test_summary_429_skips_pdf_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOVINFO_API_KEY", "K")
+    calls = []
+
+    def get(url, timeout=120, headers=None, retry_429=True, **kw):
+        calls.append(url)
+        if url.endswith("/summary"):
+            raise HttpError(429, "over quota", url)
+        return b"%PDF-1.4 x"
+    monkeypatch.setattr(govinfo, "get", get)
+    monkeypatch.setattr(govinfo, "post", lambda url, data, headers, timeout=300, retries=3: search_page(["CRPT-1"], "M2"))
+    monkeypatch.setattr(govinfo, "Robots", lambda: type("R", (), {"allowed": lambda self, u: True})())
+    a = args(tmp_path)
+    a.query = "Bolivia"
+    assert govinfo.cmd_fetch(a) == 0
+    assert calls == ["https://api.govinfo.gov/packages/CRPT-1/summary"]
+    assert (tmp_path / "meta.jsonl").read_text() == ""
