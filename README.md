@@ -18,7 +18,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | Source | Module | Method | Status |
 |---|---|---|---|
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
-| IMF | — | Scrapy | planned |
+| IMF publications | — | no official publications API found (see issue #9); HTML crawl needs operator approval | blocked on decision |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
