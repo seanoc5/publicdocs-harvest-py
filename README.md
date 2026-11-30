@@ -18,7 +18,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | Source | Module | Method | Status |
 |---|---|---|---|
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
-| IMF publications | — | no official publications API found (see issue #9); HTML crawl needs operator approval | blocked on decision |
+| IMF country reports (Article IV, staff reports, selected issues) | `sources/imf.py` | Crossref API (no key) for DOIs and metadata; PDFs from eLibrary (not verifiable from the sandbox, see #25) | new, needs a real-host run |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
@@ -30,6 +30,10 @@ Adding a source: one module under `src/publicdocs_harvest/sources/` that writes 
 uv sync
 uv run publicdocs-worldbank fetch  --out ./data/worldbank --limit 50
 uv run publicdocs-worldbank bundle --out ./data/worldbank
+
+# IMF country reports (Crossref metadata, eLibrary PDFs), per country
+uv run publicdocs-imf fetch  --out ./data/imf --countries BOL,USA,BRA,IND,SUR --since 2021-01-01 --limit 20
+uv run publicdocs-imf bundle --out ./data/imf
 # Country report pull: ISO3 codes and a date window (one query per country, so --limit applies per country)
 uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,USA,BRA --since 2020-01-01 --until 2024-12-31 --limit 20
 # Newest analytical country reports, no topic filter, English only (--lang any keeps all languages)
