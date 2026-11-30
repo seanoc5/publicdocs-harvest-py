@@ -100,3 +100,25 @@ def test_fetch_downloads_untagged_recent_report_and_resumes(offline, tmp_path):
     assert len((tmp_path / "meta.jsonl").read_text().splitlines()) == 1
 
 
+
+
+def test_untagged_scan_with_country_filter_does_not_stop_early(monkeypatch):
+    def page(n):  # three Iraq-free pages, then a page with the Iraq report
+        card = ('<li class="view-item"><a href="https://hdr.undp.org/content/{s}"><h3 class="title">{t}</h3>'
+                '<div class="tagline"><em>{t}</em></div></a></li>')
+        if n == 3:
+            return card.format(s="iraq-new", t="Iraq National Human Development Report 2025")
+        return card.format(s=f"peru-{n}", t="Peru National Human Development Report 2025")
+
+    def fake_get(url, robots, throttle, timeout=60):
+        if "/content/iraq-new" in url:
+            return REPORT.encode()
+        if "/content/" in url:
+            return REPORT.encode()
+        n = int(url.split("page=")[1]) if "page=" in url else 0
+        return page(n).encode()
+
+    monkeypatch.setattr(u, "_get", fake_get)
+    monkeypatch.setattr(u, "PAGE_SIZE", 1)
+    found = u.recent_untagged(None, None, "2021-01-01", 10, {"IRQ"})
+    assert [r["slug"] for r in found["IRQ"]] == ["iraq-new"]

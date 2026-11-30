@@ -179,7 +179,8 @@ def recent_untagged(robots, throttle: Throttle, since: str | None, max_pages: in
     """ISO3 -> reports found by name in the title/tagline, walking the unfiltered listing newest first.
 
     Recent reports are often not tagged with a country on the site, so the per-country listing misses
-    them. Stops after two consecutive pages with nothing on or after ``since`` (or at ``max_pages``).
+    them. Without ``only``, stops after two consecutive pages with nothing on or after ``since``; with it,
+    reads the listing pages up to ``max_pages`` (cheap: report pages are opened only for ``only``).
     """
     found: dict[str, list[dict]] = {}
     old_pages = 0
@@ -200,7 +201,7 @@ def recent_untagged(robots, throttle: Throttle, since: str | None, max_pages: in
                 recent += 1
                 found.setdefault(codes[0], []).append(rep)
         old_pages = 0 if recent else old_pages + 1
-        if since and old_pages >= 2:
+        if since and not only and old_pages >= 2:  # with --countries, off-target pages say nothing about age
             break
         if len(items) < PAGE_SIZE:
             break
