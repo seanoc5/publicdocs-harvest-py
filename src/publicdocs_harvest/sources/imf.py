@@ -1,12 +1,13 @@
 """
-Harvest IMF country reports (Article IV, staff reports, selected issues) via Crossref.
+Harvest IMF country reports (Article IV, staff reports, selected issues).
 
-IMF has no publications API, but every eLibrary item carries a DOI under prefix 10.5089 and
-Crossref's REST API (official, keyless) lists them with title, date, series and the eLibrary
-landing page. The PDF URL is not in Crossref; it is derived from the landing URL
-(/view/journals/... -> /downloadpdf/journals/...), the same form OpenAlex reports as the
-open-access PDF. Downloads honour robots.txt (and the eLibrary Crawl-delay: 5) and skip anything
-that is not a PDF (e.g. a block page).
+IMF has no publications API. Discovery and metadata come from Crossref's REST API (official, keyless):
+every eLibrary item has a DOI under prefix 10.5089 with title, date, series and a landing URL whose
+``cid=`` is the number that ends the report's imf.org page URL. eLibrary itself answers 403, so PDFs come
+from imf.org: the page URL (date path and slug are not derivable) is found with one Brave Search query
+(``BRAVE_API_KEY``), the page is fetched, and its first /-/media/files/publications/cr/...pdf link is
+downloaded. Without a key, or without a matching result, the record is skipped. robots.txt is honoured
+and requests to imf.org are at least 2 s apart; anything that is not a PDF is skipped.
 
   uv run publicdocs-imf fetch  --out ./data/imf --countries BOL,USA,BRA,IND,SUR --since 2021-01-01
   uv run publicdocs-imf bundle --out ./data/imf
@@ -16,9 +17,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 from pathlib import Path
 
@@ -26,11 +29,14 @@ from ..countries import iso3_tags, name_for_iso3
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
+from .brave import search as brave_search
 
 API = "https://api.crossref.org/works"
 PREFIX = "10.5089"
 SERIES = "IMF Staff Country Reports"
 VIEW_RE = re.compile(r"/view/journals/(\d+)/(\d{4})/(\d+)/")
+PDF_HREF_RE = re.compile(r"""href=["'](/-/media/files/publications/cr/[^"']+?\.pdf)["']""", re.IGNORECASE)
+MIN_DELAY = 2.0  # floor for seconds between imf.org requests
 
 
 def api_page(country: str, since: str | None, until: str | None, offset: int, rows: int) -> dict:
@@ -70,10 +76,29 @@ def landing_url(item: dict) -> str | None:
     return url.split("?", 1)[0] if url else None
 
 
-def pdf_url(landing: str | None) -> str | None:
-    if not landing or "/view/journals/" not in landing:
-        return None
-    return landing.replace("/view/journals/", "/downloadpdf/journals/", 1)
+def cid(item: dict) -> str | None:
+    """eLibrary content id: the ``cid=`` of Crossref's resource URL, the number ending the imf.org page URL."""
+    url = ((item.get("resource") or {}).get("primary") or {}).get("URL") or ""
+    vals = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("cid")
+    return vals[0] if vals and vals[0].isdigit() else None
+
+
+def find_page(country: str, content_id: str, key: str, api: str | None = None) -> str | None:
+    """imf.org publication page for ``content_id`` via one Brave query; only a URL ending ``-<cid>`` counts."""
+    kw = {"api": api} if api else {}
+    hits = brave_search(f"site:imf.org/en/publications/cr {content_id} {country}", key, 10, [], **kw)
+    for hit in hits:
+        parts = urllib.parse.urlsplit(hit["url"])
+        if parts.netloc.endswith("imf.org") and "/en/publications/cr/" in parts.path \
+                and parts.path.rstrip("/").endswith("-" + content_id):
+            return hit["url"]
+    return None
+
+
+def pdf_href(html: str, page_url: str) -> str | None:
+    """Absolute URL of the first /-/media/files/publications/cr/...pdf link on the page."""
+    m = PDF_HREF_RE.search(html)
+    return urllib.parse.urljoin(page_url, m.group(1)) if m else None
 
 
 def report_no(landing: str | None) -> str | None:
@@ -98,7 +123,8 @@ def country_names(text: str | None) -> list[str]:
     return names
 
 
-def _fetch_pass(args, country, out, meta_out, seen, robots) -> int:
+def _fetch_pass(args, country, out, meta_out, seen, robots, key) -> int:
+    delay = max(args.download_delay, MIN_DELAY)
     added = scanned = offset = 0
     while added < args.limit:
         page = api_page(country, args.since, args.until, offset, args.page_size)
@@ -111,8 +137,36 @@ def _fetch_pass(args, country, out, meta_out, seen, robots) -> int:
             if added >= args.limit or not doi or doi in seen or not matches_country(title, country):
                 continue
             land = landing_url(it)
-            src = pdf_url(land)
+            content_id = cid(it)
+            if not content_id:
+                print(f"skip {doi}: no cid in Crossref URL", file=sys.stderr)
+                continue
+            if not key:
+                print(f"skip {doi}: BRAVE_API_KEY not set, cannot find the imf.org page", file=sys.stderr)
+                continue
+            try:
+                page = find_page(country, content_id, key, args.brave_api)
+            except (urllib.error.URLError, TimeoutError, ValueError, OSError) as e:
+                print(f"skip {doi}: Brave search failed ({e})", file=sys.stderr)
+                continue
+            finally:
+                time.sleep(args.delay)
+            if not page:
+                print(f"skip {doi}: no imf.org page ending -{content_id} in Brave results", file=sys.stderr)
+                continue
+            if not robots.allowed(page):
+                print(f"skip (robots.txt): {page}", file=sys.stderr)
+                continue
+            try:
+                html = http_get(page).decode("utf-8", "replace")
+            except RuntimeError as e:
+                print(f"skip {doi}: {e}", file=sys.stderr)
+                continue
+            finally:
+                time.sleep(delay)
+            src = pdf_href(html, page)
             if not src:
+                print(f"skip {doi}: no publications PDF link on {page}", file=sys.stderr)
                 continue
             if not robots.allowed(src):
                 print(f"skip (robots.txt): {src}", file=sys.stderr)
@@ -122,7 +176,8 @@ def _fetch_pass(args, country, out, meta_out, seen, robots) -> int:
             except RuntimeError as e:
                 print(f"skip {doi}: {e}", file=sys.stderr)
                 continue
-            time.sleep(args.download_delay)
+            finally:
+                time.sleep(delay)
             if not body.startswith(b"%PDF"):
                 print(f"skip {doi}: not a PDF ({len(body)} bytes)", file=sys.stderr)
                 continue
@@ -130,7 +185,7 @@ def _fetch_pass(args, country, out, meta_out, seen, robots) -> int:
             (out / rel).write_bytes(body)
             rec = {
                 "id": doi, "path": rel, "title": title, "docty": doc_type(title), "country": country,
-                "date": issued_date(it), "url": land, "source_url": src, "repnb": report_no(land),
+                "date": issued_date(it), "url": land, "page_url": page, "source_url": src, "repnb": report_no(land),
                 "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(),
             }
             meta_out.write(json.dumps(rec) + "\n")
@@ -159,11 +214,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     meta_path = out / "meta.jsonl"
     seen = {str(r["id"]): r for r in read_meta(meta_path)}
     robots = Robots()
+    key = os.environ.get("BRAVE_API_KEY")
+    if not key:
+        print("warning: BRAVE_API_KEY not set; every report will be skipped (page lookup needs Brave)", file=sys.stderr)
     added = 0
     with meta_path.open("a") as meta_out:
         for country in names:
             print(f"== {country} ==")
-            added += _fetch_pass(args, country, out, meta_out, seen, robots)
+            added += _fetch_pass(args, country, out, meta_out, seen, robots, key)
     print(f"done: {added} new documents, {len(seen)} total in {meta_path}")
     return 0
 
@@ -217,7 +275,8 @@ def main() -> int:
     f.add_argument("--until", help="latest publication date, YYYY-MM-DD")
     f.add_argument("--page-size", type=int, default=50)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between Crossref requests")
-    f.add_argument("--download-delay", type=float, default=5.0, help="seconds between eLibrary downloads (its Crawl-delay)")
+    f.add_argument("--download-delay", type=float, default=MIN_DELAY, help="seconds between imf.org requests (at least 2)")
+    f.add_argument("--brave-api", default=None, help=argparse.SUPPRESS)
     b = sub.add_parser("bundle")
     b.add_argument("--out", required=True)
     b.add_argument("--max-mb", type=int, default=90)
