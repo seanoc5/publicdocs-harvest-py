@@ -28,14 +28,19 @@ def wb_folder(tmp_path):
 def fake_server():
     """Records every POST; replies with the JSON in ``reply`` (a dict, settable by the test)."""
     calls = []
-    state = {"reply": {}, "status": 200, "get": {}}  # get: path -> (status, content-type, body bytes)
+    state = {"reply": {}, "status": 200, "get": {}, "statuses": [], "headers": {}}
+    # statuses: if non-empty, POST replies pop from it first (then fall back to ``status``);
+    # headers: extra response headers for those replies  # get: path -> (status, content-type, body bytes)
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
             n = int(self.headers.get("Content-Length", 0))
             calls.append({"path": self.path, "headers": dict(self.headers), "body": self.rfile.read(n)})
             out = json.dumps(state["reply"]).encode()
-            self.send_response(state["status"])
+            status = state["statuses"].pop(0) if state["statuses"] else state["status"]
+            self.send_response(status)
+            for k, v in state["headers"].items():
+                self.send_header(k, v)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(out)))
             self.end_headers()

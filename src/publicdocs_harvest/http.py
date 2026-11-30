@@ -47,13 +47,42 @@ def get(url: str, timeout: int = 120, retries: int = 3, headers: dict[str, str] 
     raise RuntimeError(f"GET failed after {retries} attempts: {url}: {last}")
 
 
-def post(url: str, data: bytes, headers: dict[str, str], timeout: int = 300) -> bytes:
-    req = urllib.request.Request(url, data=data, method="POST", headers={"User-Agent": USER_AGENT, **headers})
+RETRY_AFTER_CAP = 120
+_POST_RETRY_STATUS = {429, 502, 503, 504}
+
+
+def _retry_after(e: urllib.error.HTTPError) -> float | None:
+    """Seconds from a ``Retry-After`` header (capped), or None if absent or not a number of seconds."""
+    raw = e.headers.get("Retry-After") if e.headers else None
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.read()
-    except urllib.error.HTTPError as e:
-        raise HttpError(e.code, e.read().decode("utf-8", "replace"), url) from None
+        return min(max(float(raw), 0.0), RETRY_AFTER_CAP) if raw is not None else None
+    except ValueError:
+        return None
+
+
+def post(url: str, data: bytes, headers: dict[str, str], timeout: int = 300, retries: int = 3) -> bytes:
+    """POST ``data``, making up to ``retries`` attempts in total (``retries=1`` means no retry).
+
+    Retried: connection errors, timeouts, and HTTP 429/502/503/504, waiting for ``Retry-After`` seconds
+    (capped at 120) when sent, else 2, 4, 8... seconds. Any other HTTP error raises ``HttpError`` at once.
+    When attempts run out the last failure is raised.
+    """
+    req = urllib.request.Request(url, data=data, method="POST", headers={"User-Agent": USER_AGENT, **headers})
+    for attempt in range(1, max(retries, 1) + 1):
+        wait: float | None = None
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            err = HttpError(e.code, e.read().decode("utf-8", "replace"), url)
+            if e.code not in _POST_RETRY_STATUS or attempt >= retries:
+                raise err from None
+            wait = _retry_after(e)
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt >= retries:
+                raise
+        time.sleep(wait if wait is not None else 2 ** attempt)
+    raise AssertionError("unreachable")
 
 
 def multipart(fields: dict[str, str], files: list[tuple[str, str, bytes, str]]) -> tuple[bytes, str]:
