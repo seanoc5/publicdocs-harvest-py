@@ -80,7 +80,8 @@ def cid(item: dict) -> str | None:
     """eLibrary content id: the ``cid=`` of Crossref's resource URL, the number ending the imf.org page URL."""
     url = ((item.get("resource") or {}).get("primary") or {}).get("URL") or ""
     vals = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("cid")
-    return vals[0] if vals and vals[0].isdigit() else None
+    m = re.match(r"\d+", vals[0]) if vals else None
+    return m.group() if m else None
 
 
 def find_page(country: str, content_id: str, key: str, api: str | None = None) -> str | None:

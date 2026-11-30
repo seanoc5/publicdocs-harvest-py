@@ -22,10 +22,13 @@ def test_doc_type():
 
 
 def test_landing_cid_and_report_number():
-    item = {"resource": {"primary": {"URL": "https://elibrary.imf.org/view/journals/002/2025/116/002.2025.issue-116-en.xml?cid=567384"}}}
+    item = {"resource": {"primary": {"URL": "https://elibrary.imf.org/view/journals/002/2025/116/002.2025.issue-116-en.xml?cid=567384-com-dsp-crossref"}}}
     land = imf.landing_url(item)
     assert land.endswith("issue-116-en.xml")
     assert imf.cid(item) == "567384"
+    plain = {"resource": {"primary": {"URL": land + "?cid=567384"}}}
+    assert imf.cid(plain) == "567384"
+    assert imf.cid({"resource": {"primary": {"URL": land + "?cid=abc"}}}) is None
     assert imf.cid({"resource": {"primary": {"URL": land}}}) is None
     assert imf.report_no(land) == "CR/25/116"
 
@@ -53,7 +56,7 @@ def test_pdf_href_first_publications_link():
 def _run(monkeypatch, tmp_path, pdf=b"%PDF-1.7 body", key="k", brave_hits=None):
     crossref = {"message": {"total-results": 1, "items": [{
         "DOI": "10.5089/9798229000000", "title": ["Bolivia: 2025 Article IV Consultation"], "issued": {"date-parts": [[2025, 6]]},
-        "resource": {"primary": {"URL": "https://elibrary.imf.org/view/journals/002/2025/116/002.2025.issue-116-en.xml?cid=567384"}}}]}}
+        "resource": {"primary": {"URL": "https://elibrary.imf.org/view/journals/002/2025/116/002.2025.issue-116-en.xml?cid=567384-com-dsp-crossref"}}}]}}
     page_html = (FIX / "imf_cr_page.html").read_text().encode()
     hits = brave_hits if brave_hits is not None else json.loads((FIX / "imf_brave_results.json").read_text())["web"]["results"]
     gets = []
