@@ -105,3 +105,25 @@ def test_list_doc_types_prints_defaults(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--list-doc-types"])
     assert worldbank.main() == 0
     assert capsys.readouterr().out.split("\n")[:-1] == worldbank.DEFAULT_DOC_TYPES
+
+
+def test_fetch_skips_file_disallowed_by_robots(monkeypatch, tmp_path, capsys):
+    import sys
+
+    from publicdocs_harvest import robots
+    from publicdocs_harvest.sources import worldbank
+
+    docs = {"total": 2, "documents": {
+        "a": {"id": "1", "display_title": "Blocked", "pdfurl": "https://blocked.example/a.pdf"},
+        "b": {"id": "2", "display_title": "Fine", "pdfurl": "https://ok.example/b.pdf"}}}
+    monkeypatch.setattr(worldbank, "api_page", lambda *a, **k: docs)
+    monkeypatch.setattr(robots.Robots, "allowed", lambda self, url: "blocked" not in url)
+    got = []
+    monkeypatch.setattr(worldbank, "http_get", lambda url, *a, **k: got.append(url) or b"%PDF-1.4 x")
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x"])
+    worldbank.main()
+    assert got == ["https://ok.example/b.pdf"]
+    assert "skip (robots.txt): https://blocked.example/a.pdf" in capsys.readouterr().err
+    assert '"id": "2"' in (tmp_path / "meta.jsonl").read_text()
+    assert '"id": "1"' not in (tmp_path / "meta.jsonl").read_text()
