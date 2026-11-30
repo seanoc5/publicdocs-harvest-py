@@ -44,6 +44,8 @@ def fake_http(monkeypatch, calls, fail_pdf=None):
         if "/collections/" in url:  # fixture page first, then an empty one (the fixture's nextPage)
             return FIXTURE.read_bytes() if "offsetMark=*" in url else b'{"packages": []}'
         pid = url.split("/packages/")[1].split("/")[0]
+        if url.endswith("/summary"):
+            return json.dumps({"packageId": pid, "docClass": "SRPT", "congress": "119", "title": f"T {pid}"}).encode()
         if pid in fail_pdf:
             raise fail_pdf[pid]
         return b"%PDF-1.4 " + pid.encode()
@@ -131,3 +133,56 @@ def test_send_dry_run_loads_folder(tmp_path):
     items = load_items(tmp_path, "govinfo")
     assert [i.id for i in items] == ["govinfo:CRPT-119hrpt879"]
     assert "source:govinfo" in items[0].tags
+
+
+def search_page(ids, mark):
+    return json.dumps({"offsetMark": mark, "results": [
+        {"packageId": i, "granuleId": "g", "title": f"T {i}", "dateIssued": "2026-01-02", "collectionCode": "CRPT", "lastModified": "2026-01-03T00:00:00Z"}
+        for i in ids]}).encode()
+
+
+def test_search_body():
+    b = govinfo.search_body("Bolivia", "CRPT", "2023-01-01T00:00:00Z", 20, "*")
+    assert b["query"] == "(Bolivia) AND collection:(CRPT) AND publishdate:range(2023-01-01,)"
+    assert b["offsetMark"] == "*" and b["pageSize"] == 20
+
+
+def test_fetch_query_paginates_and_stops_at_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("GOVINFO_API_KEY", "K")
+    bodies = []
+    pages = {"*": search_page(["CRPT-1", "CRPT-1", "CRPT-2"], "M2"), "M2": search_page(["CRPT-3", "CRPT-4"], "M3")}
+    def post(url, data, headers, timeout=300, retries=3):
+        assert url == "https://api.govinfo.gov/search" and headers["X-Api-Key"] == "K"
+        body = json.loads(data)
+        bodies.append(body)
+        return pages[body["offsetMark"]]
+    calls = []
+    fake_http(monkeypatch, calls)
+    monkeypatch.setattr(govinfo, "post", post)
+    a = args(tmp_path, limit=3)
+    a.query = "Bolivia"
+    assert govinfo.cmd_fetch(a) == 0
+    assert [b["offsetMark"] for b in bodies] == ["*", "M2"]
+    assert all("Bolivia" in b["query"] and "CRPT" in b["query"] and "2023-01-01" in b["query"] for b in bodies)
+    ids = [json.loads(l)["id"] for l in (tmp_path / "meta.jsonl").read_text().splitlines()]
+    assert ids == ["CRPT-1", "CRPT-2", "CRPT-3"]
+    assert not any("/collections/" in u for u, _ in calls)
+    recs = [json.loads(l) for l in (tmp_path / "meta.jsonl").read_text().splitlines()]
+    assert all(r["docty"] == "SRPT" and r["congress"] == "119" for r in recs)
+    assert all(r["date"] == "2026-01-02" for r in recs)
+    assert [u for u, _ in calls if u.endswith("/summary")] == [f"https://api.govinfo.gov/packages/{i}/summary" for i in ids]
+
+
+def test_search_uses_single_attempt(monkeypatch):
+    seen = {}
+    def post(url, data, headers, timeout=300, retries=3):
+        seen["retries"] = retries
+        raise HttpError(429, "over quota", url)
+    monkeypatch.setattr(govinfo, "post", post)
+    try:
+        govinfo.api_search({}, "K")
+    except govinfo.RateLimited:
+        pass
+    else:
+        raise AssertionError("expected RateLimited")
+    assert seen["retries"] == 1

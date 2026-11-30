@@ -43,7 +43,12 @@ uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,USA,BR
 export GOVINFO_API_KEY=...   # free, https://api.data.gov/signup/ ; without it DEMO_KEY allows only ~10 requests/hour
 uv run publicdocs-govinfo fetch --out ./data/govinfo --limit 20                        # congressional reports (CRPT)
 uv run publicdocs-govinfo fetch --out ./data/govinfo-gao --collection GAOREPORTS --limit 20
+uv run publicdocs-govinfo fetch --out ./data/govinfo-bolivia --query "Bolivia" --limit 20  # only reports matching a query (Search Service)
 ```
+
+`--since` (default 2023-01-01) means "modified since" for the collection listing but "published on or after that
+day" with `--query`. With `--query`, each package costs one extra API request (its summary, for document class and
+Congress), which matters under DEMO_KEY.
 
 ### Simple search discovery (Brave)
 

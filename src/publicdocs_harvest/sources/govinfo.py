@@ -7,11 +7,17 @@ First version: one collection at a time, ``CRPT`` (congressional committee repor
           package's PDF (``/packages/<id>/pdf``) and append one line per document to <out>/meta.jsonl.
           Resumable: packages already in meta.jsonl with a file on disk are skipped.
 
+With --query the official Search Service (``POST /search``) picks the packages, within the collection and
+--since date, paged by offset mark; each is then downloaded as in the listing path, plus one request to
+``/packages/<id>/summary`` for the docClass and congress that search results do not carry.
+Note --since differs: "modified since" for the listing, "published on or after" with --query.
+
 API key: GOVINFO_API_KEY (free from https://api.data.gov/signup/); without it DEMO_KEY is used, which
 api.data.gov limits to about 10 requests per hour, so expect to stop early (the run is resumable). The
 key is sent in the X-Api-Key header, never in a URL, so it cannot leak into logs or saved metadata.
 
   uv run publicdocs-govinfo fetch --out ./data/govinfo --limit 20
+  uv run publicdocs-govinfo fetch --out ./data/govinfo-bolivia --query "Bolivia" --limit 20
   publicdocs-send --out ./data/govinfo --source govinfo --config targets.toml --target t
 """
 
@@ -26,7 +32,7 @@ import sys
 import time
 from pathlib import Path
 
-from ..http import HttpError, get
+from ..http import HttpError, get, post
 from ..meta import read_meta
 from .brave import Robots
 
@@ -61,6 +67,86 @@ def api_get(url: str, key: str, timeout: int = 120) -> bytes:
 
 def list_url(collection: str, since: str, page_size: int) -> str:
     return f"{API}/collections/{collection}/{since}?offsetMark=*&pageSize={page_size}"
+
+
+def search_body(query: str, collection: str, since: str, page_size: int, offset_mark: str) -> dict:
+    """Request body for ``POST /search``: the query within one collection and the publish-date window."""
+    day = since[:10]
+    return {
+        "query": f"({query}) AND collection:({collection}) AND publishdate:range({day},)",
+        "pageSize": page_size,
+        "offsetMark": offset_mark,
+        "sorts": [{"field": "score", "sortOrder": "DESC"}],
+        "historical": True,
+        "resultLevel": "default",
+    }
+
+
+def parse_search(page: dict) -> tuple[list[dict], str | None]:
+    """Distinct packages (one per packageId; granule hits collapse) from a search response, plus its offset mark."""
+    pkgs: dict[str, dict] = {}
+    for r in page.get("results") or []:
+        if isinstance(r, dict) and r.get("packageId"):
+            pkgs.setdefault(r["packageId"], r)
+    return list(pkgs.values()), page.get("offsetMark") or None
+
+
+def api_search(body: dict, key: str, timeout: int = 60) -> dict:
+    """Search Service call; 429 raises RateLimited, as in api_get.
+
+    ``retries=1`` (one attempt): http.post would otherwise retry 429 with waits of up to 120 s, stalling a run
+    whose DEMO_KEY quota is used up, whereas api_get stops at once.
+    """
+    try:
+        raw = post(f"{API}/search", json.dumps(body).encode(),
+                   {"X-Api-Key": key, "Content-Type": "application/json", "Accept": "application/json"},
+                   timeout=timeout, retries=1)
+    except HttpError as e:
+        if e.status == 429:
+            raise RateLimited("rate limited (HTTP 429) at /search") from None
+        raise
+    return json.loads(raw)
+
+
+def package_pages(args: argparse.Namespace, key: str):
+    """Yield lists of packages: collection listing by default, Search Service results with --query."""
+    query = getattr(args, "query", None)
+    if not query:
+        url: str | None = list_url(args.collection, args.since, args.page_size)
+        while url:
+            pkgs, url = parse_page(json.loads(api_get(url, key, 60)))
+            yield pkgs
+            if not pkgs:
+                return
+        return
+    mark: str | None = "*"
+    while mark:
+        pkgs, nxt = parse_search(api_search(search_body(query, args.collection, args.since, args.page_size, mark), key))
+        yield pkgs
+        if not pkgs or nxt == mark:
+            return
+        mark = nxt
+
+
+def fill_from_summary(pkg: dict, key: str) -> dict:
+    """Search results lack docClass and congress; take them (and any other missing field) from the package summary.
+
+    Packages from the collection listing already carry them, so no request is made then. A failed summary
+    (other than a 429, which propagates) leaves the package as it was: the record is saved with empty fields.
+    """
+    wanted = ("docClass", "congress", "title", "dateIssued")
+    if all(pkg.get(k) for k in wanted[:2]):
+        return pkg
+    try:
+        summary = json.loads(api_get(f"{API}/packages/{pkg['packageId']}/summary", key, 60))
+    except RateLimited:
+        raise
+    except (RuntimeError, ValueError) as e:
+        print(f"warning: no summary for {pkg['packageId']}: {e}", file=sys.stderr)
+        return pkg
+    if not isinstance(summary, dict):
+        return pkg
+    return {**{k: summary[k] for k in wanted if summary.get(k)}, **{k: v for k, v in pkg.items() if v}}
 
 
 def parse_page(page: dict) -> tuple[list[dict], str | None]:
@@ -99,12 +185,10 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     done = {i for i, r in seen.items() if (out / r["path"]).exists()}
     key = api_key()
     robots = Robots()
-    url: str | None = list_url(args.collection, args.since, args.page_size)
     added = 0
     try:
         with meta_path.open("a") as meta_out:
-            while url and added < args.limit:
-                pkgs, url = parse_page(json.loads(api_get(url, key, 60)))
+            for pkgs in package_pages(args, key):
                 time.sleep(args.delay)
                 if not pkgs:
                     break
@@ -130,6 +214,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     if not body.startswith(b"%PDF"):
                         print(f"skip {pid}: not a PDF ({len(body)} bytes)", file=sys.stderr)
                         continue
+                    pkg = fill_from_summary(pkg, key)
+                    time.sleep(args.delay)
                     rel = f"files/govinfo-{pid}-{slug(pkg.get('title') or '')}.pdf"
                     (out / rel).write_bytes(body)
                     rec = record_for(pkg, args.collection, rel, body)
@@ -139,6 +225,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     seen[pid] = rec
                     added += 1
                     print(f"[{added}/{args.limit}] {rec['date']} {rec['docty']} | {pid} | {rec['title'][:80]}")
+                if added >= args.limit:
+                    break
     except RateLimited as e:
         print(f"stopped: {e}. Set GOVINFO_API_KEY or wait; re-running resumes.", file=sys.stderr)
         print(f"done: {added} new documents, {len(done)} total in {meta_path} (stopped early: rate limit)")
@@ -168,7 +256,8 @@ def main() -> int:
     f.add_argument("--out", required=True)
     f.add_argument("--limit", type=int, default=50, help="new documents to download this run")
     f.add_argument("--collection", default=DEFAULT_COLLECTION, help="GovInfo collection code, e.g. CRPT, GAOREPORTS")
-    f.add_argument("--since", default=DEFAULT_SINCE, help="packages modified since, ISO UTC like 2023-01-01T00:00:00Z")
+    f.add_argument("--query", help="only packages matching this GovInfo Search Service query (e.g. Bolivia)")
+    f.add_argument("--since", default=DEFAULT_SINCE, help="ISO UTC date like 2023-01-01T00:00:00Z: packages MODIFIED since then; with --query, PUBLISHED on or after that day (only the date part is used)")
     f.add_argument("--page-size", type=int, default=20)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
     args = p.parse_args()
