@@ -1,0 +1,122 @@
+import json
+from pathlib import Path
+
+from publicdocs_harvest import baseline
+from publicdocs_harvest.sources import undp_nhdr
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def test_wb_counts_read_the_facet_only(monkeypatch):
+    seen = []
+
+    def fake_get(url, timeout=0):
+        seen.append(url)
+        return (FIX / "wds_docty_facet.json").read_bytes()
+
+    monkeypatch.setattr(baseline, "http_get", fake_get)
+    out = baseline.wb_doc_type_counts("Kenya", "2021-01-01", "2026-11-30", "English")
+    assert out["Country Partnership Framework"] == 302
+    assert out[""] == 24
+    q = seen[0]
+    assert "rows=0" in q and "fct=docty_exact" in q and "count_exact=Kenya" in q and "lang_exact=English" in q
+    assert "strdate=2021-01-01" in q and "enddate=2026-11-30" in q
+
+
+def _page(titles, nxt="c1"):
+    return {"message": {"next-cursor": nxt, "items": [{"DOI": f"10.5089/{i}-{t}", "title": [t]}
+                                                       for i, t in enumerate(titles)]}}
+
+
+def test_imf_counts_one_scan_by_country_and_type():
+    pages = [_page(["Bolivia: 2021 Article IV Consultation", "Bolivia: Selected Issues", "Bolivia",
+                    "Fix vs. Float: Evaluating Bolivia", "Euro Area Policies", "Peru: 2022 Article IV Consultation"]),
+             _page(["Republic of Kazakhstan: Selected Issues", "Arab Republic of Egypt: 2024 Article IV Consultation"]),
+             {"message": {"next-cursor": "c3", "items": []}}]
+    asked = []
+
+    def page(since, until, cursor):
+        asked.append(cursor)
+        return pages[len(asked) - 1]
+
+    out = baseline.imf_counts("2021-01-01", "2026-01-01", page=page, delay=0)
+    assert out == {"BOL": {"Article IV": 1, "Selected Issues": 1, "Country Report": 1}, "EGY": {"Article IV": 1},
+                   "KAZ": {"Selected Issues": 1}, "PER": {"Article IV": 1}}
+    assert asked == ["*", "c1", "c1"]
+
+
+def test_imf_counts_read_the_subtitle_where_crossref_puts_the_type():
+    items = [{"DOI": "10.5089/a", "title": ["Canada"], "subtitle": ["2025 Article IV Consultation-Press Release"]},
+             {"DOI": "10.5089/b", "title": ["Canada"], "subtitle": ["Financial System Stability Assessment"]}]
+    pages = iter([{"message": {"next-cursor": "c", "items": items}}, {"message": {"next-cursor": "c", "items": []}}])
+    out = baseline.imf_counts("2021-01-01", "2026-01-01", page=lambda *a: next(pages), delay=0)
+    assert out == {"CAN": {"Article IV": 1, "Country Report": 1}}
+
+
+def test_imf_counts_skip_repeated_dois():
+    dup = {"message": {"next-cursor": "c", "items": [{"DOI": "10.5089/1", "title": ["Peru: Selected Issues"]}] * 2}}
+    pages = [dup, {"message": {"next-cursor": "c", "items": []}}]
+    it = iter(pages)
+    out = baseline.imf_counts("2021-01-01", "2026-01-01", page=lambda *a: next(it), delay=0)
+    assert out == {"PER": {"Selected Issues": 1}}
+
+
+def test_imf_title_country_handles_formal_names():
+    f = baseline.imf_title_country
+    assert f("Republic of Korea: 2024 Article IV") == "KOR"
+    assert f("The Union of the Comoros") == "COM"
+    assert f("Kingdom of the Netherlands\u2014Aruba: x") == "ABW"
+    assert f("Kingdom of the Netherlands-Curaçao and Sint Maarten") is None
+    assert f("People\u2019s Republic of China\u2013Hong Kong Special Administrative Region") == "HKG"
+    assert f("Arab Republic of Egypt") == "EGY" and f("Republic of Congo") == "COG"
+    assert f("Niger") == "NER" and f("Nigeria") == "NGA" and f("Guinea") == "GIN"
+    for not_a_country in ("Euro Area", "Bolivia and Peru", "Fix vs. Float: Evaluating Bolivia", "République du Congo"):
+        assert f(not_a_country) is None
+
+
+def _fake_undp(monkeypatch, log):
+    monkeypatch.setattr(undp_nhdr, "_get", lambda *a, **k: b"<listing/>")
+    monkeypatch.setattr(undp_nhdr, "parse_country_facets", lambda html: {"BOL": "1", "KEN": "2", "TTO": "3"})
+    monkeypatch.setattr(undp_nhdr, "recent_untagged", lambda *a, **k: {"KEN": [{"slug": "k-new", "date": "2025-01-01"}]})
+
+    def reports(facet, extra, robots, throttle, since, until, skip):
+        log.append(facet)
+        return {"1": [{"slug": "b1", "date": "2022-01-01"}], "2": [{"slug": "k-old", "date": "2021-05-01"}],
+                "3": []}[facet]
+
+    monkeypatch.setattr(undp_nhdr, "country_reports", reports)
+
+
+def test_nhdr_step_counts_union_per_country(monkeypatch):
+    log: list = []
+    _fake_undp(monkeypatch, log)
+    state: dict = {}
+    saves = []
+    assert baseline.nhdr_step(state, "2021-01-01", None, None, float("inf"), lambda: saves.append(1)) is True
+    assert baseline.nhdr_counts(state) == {
+        "BOL": {undp_nhdr.DOCTY: 1}, "KEN": {undp_nhdr.DOCTY: 2}}
+    assert log == ["1", "2", "3"] and saves
+
+
+def test_nhdr_step_stops_at_the_deadline_and_resumes(monkeypatch):
+    log: list = []
+    _fake_undp(monkeypatch, log)
+    state: dict = {}
+    # deadline already passed: nothing but the listing read happens
+    assert baseline.nhdr_step(state, "2021-01-01", None, None, 0.0, lambda: None) is False
+    assert log == [] and not state.get("untagged_done")
+    # one country then out of time
+    state["untagged_done"] = True
+    state["done"] = ["BOL"]
+    assert baseline.nhdr_step(state, "2021-01-01", None, None, float("inf"), lambda: None) is True
+    assert log == ["2", "3"]  # BOL was not repeated
+
+
+def test_committed_baseline_is_complete_and_flags_unchecked_sources():
+    b = json.loads((Path(__file__).parents[1] / "docs" / "baseline.json").read_text())
+    assert len(b["countries"]) == 217 and b["since"] == "2021-01-01"
+    for s in ("worldbank", "imf", "undp_nhdr"):
+        assert b["sources"][s]["status"] == "checked"
+    assert len(b["sources"]["worldbank"]["counts"]) == 217 and len(b["sources"]["imf"]["counts"]) > 100
+    assert {s for s, v in b["sources"].items() if v["status"] == "not checked"} == set(baseline.NOT_CHECKED)
+    assert "facets" not in b["sources"]["undp_nhdr"]

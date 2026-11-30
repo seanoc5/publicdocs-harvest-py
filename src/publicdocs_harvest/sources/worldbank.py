@@ -33,6 +33,7 @@ import urllib.parse
 from pathlib import Path
 
 from ..countries import iso3_tags, name_for_iso3
+from ..families import family_tag
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -330,6 +331,7 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
         tags.append(f"lang:{rec['lang']}")
     if rec.get("docty"):
         tags.append(f"docty:{rec['docty']}")
+    tags.append(family_tag("worldbank", rec.get("docty")))
     if rec.get("country"):
         tags.append(f"country:{rec['country']}")
         tags.extend(iso3_tags(rec["country"]))

@@ -26,6 +26,7 @@ import urllib.parse
 from pathlib import Path
 
 from ..countries import iso3_tags, name_for_iso3
+from ..families import family_tag
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -50,7 +51,7 @@ def api_page(country: str, since: str | None, until: str | None, offset: int, ro
         "query.bibliographic": country,
         "rows": str(rows),
         "offset": str(offset),
-        "select": "DOI,title,issued,resource,container-title",
+        "select": "DOI,title,subtitle,issued,resource,container-title",
     }
     return json.loads(http_get(API + "?" + urllib.parse.urlencode(params), timeout=60))
 
@@ -60,6 +61,14 @@ def matches_country(title: str, country: str) -> bool:
     t = title.strip().lower()
     c = country.lower()
     return t == c or t.startswith(c + ":")
+
+
+def full_title(item: dict) -> str:
+    """Crossref splits an IMF title in two: ``title`` is the country ("Canada"), ``subtitle`` the document
+    ("2025 Article IV Consultation-Press Release; and Staff Report"). Older records have it all in ``title``."""
+    title = ((item.get("title") or [""])[0]).strip()
+    sub = ((item.get("subtitle") or [""])[0]).strip()
+    return f"{title}: {sub}" if title and sub else title or sub
 
 
 def doc_type(title: str) -> str:
@@ -133,7 +142,7 @@ def _fetch_pass(args, country, out, meta_out, seen, robots, key) -> int:
         items = page["message"]["items"]
         total = page["message"]["total-results"]
         for it in items:
-            title = (it.get("title") or [""])[0]
+            title = full_title(it)
             doi = it.get("DOI", "")
             if added >= args.limit or not doi or doi in seen or not matches_country(title, country):
                 continue
@@ -233,6 +242,7 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
         tags.append(f"report-no:{rec['repnb']}")
     if rec.get("docty"):
         tags.append(f"docty:{rec['docty']}")
+    tags.append(family_tag("imf", rec.get("docty")))
     if rec.get("country"):
         tags.append(f"country:{rec['country']}")
         tags.extend(iso3_tags(rec["country"]))
