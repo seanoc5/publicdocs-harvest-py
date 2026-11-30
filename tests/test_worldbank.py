@@ -217,3 +217,125 @@ def test_unknown_iso3_errors_before_any_request(monkeypatch, tmp_path, capsys):
     rc, urls = _run_fetch(monkeypatch, tmp_path, "--countries", "BOL,ZZZ")
     assert rc == 2 and urls == []
     assert "unknown ISO3 country code: 'ZZZ'" in capsys.readouterr().err
+
+
+# --- cmd_fetch, offline -------------------------------------------------------------------
+
+def _fetch_env(monkeypatch, tmp_path, pages, bodies, *extra, topics="x"):
+    """Run `fetch` with api_page/http_get faked. pages: {(topic, country): [doc,...]} (one page);
+    bodies: {url: bytes | Exception}. Returns (rc, requested urls, meta records)."""
+    import sys
+
+    from publicdocs_harvest.sources import worldbank
+
+    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None):
+        docs = pages.get((topic, country)) or pages.get(topic, [])
+        return {"total": len(docs), "documents": {f"k{i}": d for i, d in enumerate(docs[offset:offset + rows])}}
+
+    got = []
+
+    def fake_get(url, *a, **k):
+        got.append(url)
+        b = bodies[url]
+        if isinstance(b, Exception):
+            raise b
+        return b
+
+    monkeypatch.setattr(worldbank, "api_page", fake_page)
+    monkeypatch.setattr(worldbank, "http_get", fake_get)
+    monkeypatch.setattr(worldbank.Robots, "allowed", lambda self, url: True)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", topics, *extra])
+    rc = worldbank.main()
+    mp = tmp_path / "meta.jsonl"
+    recs = [json.loads(l) for l in mp.read_text().splitlines()] if mp.exists() else []
+    return rc, got, recs
+
+
+def test_resume_skips_id_already_in_meta(monkeypatch, tmp_path):
+    (tmp_path / "meta.jsonl").write_text(json.dumps({"id": "1", "path": "files/old.pdf"}) + "\n")
+    pages = {"x": [{"id": "1", "display_title": "Old", "pdfurl": "https://h/1.pdf"},
+                   {"id": "2", "display_title": "New", "pdfurl": "https://h/2.pdf"}]}
+    _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/2.pdf": b"%PDF-2"})
+    assert got == ["https://h/2.pdf"]
+    assert [r["id"] for r in recs] == ["1", "2"]
+
+
+def test_non_pdf_body_falls_back_to_txt(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf", "txturl": "https://h/1.txt"}]}
+    bodies = {"https://h/1.pdf": b"<html>error</html>", "https://h/1.txt": b"plain text"}
+    _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, bodies)
+    assert got == ["https://h/1.pdf", "https://h/1.txt"]
+    assert len(recs) == 1 and recs[0]["fallback"] == "txt"
+    assert recs[0]["path"].endswith(".txt") and recs[0]["source_url"] == "https://h/1.txt"
+    assert (tmp_path / recs[0]["path"]).read_bytes() == b"plain text"
+
+
+def test_pdf_download_error_falls_back_to_txt(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf", "txturl": "https://h/1.txt"}]}
+    bodies = {"https://h/1.pdf": RuntimeError("HTTP 404"), "https://h/1.txt": b"t"}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, bodies)
+    assert recs[0]["fallback"] == "txt"
+
+
+def test_valid_pdf_has_no_fallback_marker(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf", "txturl": "https://h/1.txt"}]}
+    _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/1.pdf": b"%PDF-1"})
+    assert got == ["https://h/1.pdf"] and "fallback" not in recs[0]
+
+
+def test_non_pdf_body_without_txturl_is_skipped(monkeypatch, tmp_path, capsys):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf"}]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/1.pdf": b"<html>"})
+    assert recs == [] and "not a PDF" in capsys.readouterr().err
+    assert not list((tmp_path / "files").iterdir())
+
+
+def test_both_renditions_unusable_is_skipped(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf", "txturl": "https://h/1.txt"}]}
+    bodies = {"https://h/1.pdf": b"<html>", "https://h/1.txt": RuntimeError("HTTP 500")}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, bodies)
+    assert recs == []
+
+
+def test_fallback_txt_respects_robots(monkeypatch, tmp_path, capsys):
+    from publicdocs_harvest.sources import worldbank
+
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "https://h/1.pdf", "txturl": "https://blocked/1.txt"}]}
+    bodies = {"https://h/1.pdf": b"<html>"}
+    monkeypatch.setattr(worldbank.Robots, "allowed", lambda self, url: "blocked" not in url)
+    # _fetch_env re-patches allowed; wrap by patching after via a body dict miss -> KeyError if fetched
+    import sys
+
+    monkeypatch.setattr(worldbank, "api_page", lambda *a, **k: {"total": 1, "documents": {"a": pages["x"][0]}})
+    got = []
+    monkeypatch.setattr(worldbank, "http_get", lambda url, *a, **k: got.append(url) or bodies[url])
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x"])
+    worldbank.main()
+    assert got == ["https://h/1.pdf"]
+    assert "skip (robots.txt): https://blocked/1.txt" in capsys.readouterr().err
+    assert not (tmp_path / "meta.jsonl").read_text()
+
+
+def test_txt_only_record_downloads_txt(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "txturl": "https://h/1.txt"}]}
+    _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/1.txt": b"words"})
+    assert got == ["https://h/1.txt"]
+    assert recs[0]["path"].endswith(".txt") and "fallback" not in recs[0]
+
+
+def test_limit_round_robins_across_topics_page_by_page(monkeypatch, tmp_path):
+    pages = {"a": [{"id": f"a{i}", "display_title": "A", "pdfurl": f"https://h/a{i}.pdf"} for i in range(3)],
+             "b": [{"id": f"b{i}", "display_title": "B", "pdfurl": f"https://h/b{i}.pdf"} for i in range(3)]}
+    bodies = {u: b"%PDF-1" for p in pages.values() for u in (d["pdfurl"] for d in p)}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, bodies, "--limit", "2", "--page-size", "1", topics="a,b")
+    assert [r["topic"] for r in recs] == ["a", "b"]
+    assert [r["id"] for r in recs] == ["a0", "b0"]
+
+
+def test_http_urls_rewritten_to_https(monkeypatch, tmp_path):
+    pages = {"x": [{"id": "1", "display_title": "Doc", "pdfurl": "http://h/1.pdf", "url": "http://h/landing"}]}
+    _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/1.pdf": b"%PDF-1"})
+    assert got == ["https://h/1.pdf"]
+    assert recs[0]["source_url"] == "https://h/1.pdf" and recs[0]["url"] == "https://h/landing"
