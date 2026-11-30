@@ -241,6 +241,17 @@ for _line in _TABLE.strip().splitlines():
         NAME_TO_ISO3[_norm(_n)] = _code
 
 
+ISO3_TO_NAME: dict[str, str] = {}
+for _line in _TABLE.strip().splitlines():
+    _code, _primary, *_ = _line.split("|")
+    ISO3_TO_NAME[_code] = _primary
+
+
+def name_for_iso3(code: str) -> str | None:
+    """WDS-style primary country name for an ISO3 code (case-insensitive), or None if unknown."""
+    return ISO3_TO_NAME.get(code.strip().upper())
+
+
 def iso3_codes(value: str | None) -> list[str]:
     """ISO3 codes for a WDS-style country value: one name, or several joined by ``,`` / ``;``.
 

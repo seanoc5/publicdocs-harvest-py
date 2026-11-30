@@ -1,3 +1,5 @@
+import json
+
 from publicdocs_harvest.sources.worldbank import manifest_entry
 
 
@@ -160,3 +162,58 @@ def test_no_country_no_iso3():
 
 def test_bare_congo_is_ambiguous_no_tag():
     assert not [t for t in _wb("Congo") if t.startswith("iso3:")]
+
+
+def _run_fetch(monkeypatch, tmp_path, *extra):
+    import sys
+
+    worldbank, urls = _capture_urls(monkeypatch)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x", *extra])
+    return worldbank.main(), urls
+
+
+def test_country_and_date_filters_in_query(monkeypatch, tmp_path):
+    import urllib.parse
+
+    rc, urls = _run_fetch(monkeypatch, tmp_path, "--countries", "BOL", "--since", "2020-01-01", "--until", "2023-12-31")
+    assert rc == 0 and len(urls) == 1
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(urls[0]).query)
+    assert q["count_exact"] == ["Bolivia"]
+    assert q["strdate"] == ["2020-01-01"] and q["enddate"] == ["2023-12-31"]
+
+
+def test_no_new_options_no_new_params(monkeypatch, tmp_path):
+    _rc, urls = _run_fetch(monkeypatch, tmp_path)
+    assert "count_exact" not in urls[0] and "enddate" not in urls[0]
+
+
+def test_one_query_per_country_and_limit_is_per_country(monkeypatch, tmp_path):
+    from publicdocs_harvest.sources import worldbank
+
+    seen_countries = []
+
+    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None):
+        seen_countries.append(country)
+        docs = {f"d{i}": {"id": f"{country}-{i}", "display_title": "T", "pdfurl": f"https://ok.example/{country}{i}.pdf"}
+                for i in range(3)}
+        return {"total": 3, "documents": docs}
+
+    monkeypatch.setattr(worldbank, "api_page", fake_page)
+    monkeypatch.setattr(worldbank, "http_get", lambda url, *a, **k: b"%PDF-1.4 x")
+    monkeypatch.setattr(worldbank.Robots, "allowed", lambda self, url: True)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "x",
+                                      "--countries", "BOL,BRA", "--limit", "2"])
+    assert worldbank.main() == 0
+    assert seen_countries == ["Bolivia", "Brazil"]
+    ids = [json.loads(l)["id"] for l in (tmp_path / "meta.jsonl").read_text().splitlines()]
+    assert ids == ["Bolivia-0", "Bolivia-1", "Brazil-0", "Brazil-1"]
+
+
+def test_unknown_iso3_errors_before_any_request(monkeypatch, tmp_path, capsys):
+    rc, urls = _run_fetch(monkeypatch, tmp_path, "--countries", "BOL,ZZZ")
+    assert rc == 2 and urls == []
+    assert "unknown ISO3 country code: 'ZZZ'" in capsys.readouterr().err
