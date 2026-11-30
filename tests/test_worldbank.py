@@ -1,4 +1,5 @@
 import json
+import time
 
 from publicdocs_harvest.sources.worldbank import manifest_entry
 
@@ -193,7 +194,7 @@ def test_one_query_per_country_and_limit_is_per_country(monkeypatch, tmp_path):
 
     seen_countries = []
 
-    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None):
+    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None, lang=None):
         seen_countries.append(country)
         docs = {f"d{i}": {"id": f"{country}-{i}", "display_title": "T", "pdfurl": f"https://ok.example/{country}{i}.pdf"}
                 for i in range(3)}
@@ -228,7 +229,7 @@ def _fetch_env(monkeypatch, tmp_path, pages, bodies, *extra, topics="x"):
 
     from publicdocs_harvest.sources import worldbank
 
-    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None):
+    def fake_page(topic, doc_types, offset, rows, since, until=None, country=None, lang=None):
         docs = pages.get((topic, country)) or pages.get(topic, [])
         return {"total": len(docs), "documents": {f"k{i}": d for i, d in enumerate(docs[offset:offset + rows])}}
 
@@ -339,3 +340,80 @@ def test_http_urls_rewritten_to_https(monkeypatch, tmp_path):
     _rc, got, recs = _fetch_env(monkeypatch, tmp_path, pages, {"https://h/1.pdf": b"%PDF-1"})
     assert got == ["https://h/1.pdf"]
     assert recs[0]["source_url"] == "https://h/1.pdf" and recs[0]["url"] == "https://h/landing"
+
+
+def _qs(url):
+    import urllib.parse
+
+    return urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+
+
+def test_since_alone_gets_end_date_so_newest_come_first(monkeypatch, tmp_path):
+    # A1: the API treats a lone strdate as "that year only"; an end date (today) fixes it.
+    _rc, urls = _run_fetch(monkeypatch, tmp_path, "--since", "2021-01-01")
+    q = _qs(urls[0])
+    assert q["strdate"] == ["2021-01-01"] and q["enddate"] == [time.strftime("%Y-%m-%d")]
+    assert q["srt"] == ["docdt"] and q["order"] == ["desc"]
+
+
+def test_empty_topics_drops_qterm(monkeypatch, tmp_path):
+    # A2
+    import sys
+
+    worldbank, urls = _capture_urls(monkeypatch)
+    monkeypatch.setattr(worldbank.time, "sleep", lambda s: None)
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--out", str(tmp_path), "--topics", "",
+                                      "--countries", "SUR"])
+    assert worldbank.main() == 0
+    assert len(urls) == 1 and "qterm" not in _qs(urls[0])
+
+
+def test_no_topic_record_has_empty_topic_and_no_topic_tag(monkeypatch, tmp_path):
+    doc = {"id": "5", "display_title": "T", "pdfurl": "https://x.example/a.pdf", "lang": "English"}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, {None: [doc]}, {"https://x.example/a.pdf": b"%PDF-1"},
+                                 topics="")
+    assert recs[0]["topic"] == ""
+    from publicdocs_harvest.sources.worldbank import manifest_entry
+
+    tags = manifest_entry({**recs[0]}, "files/x.pdf")["tags"]
+    assert not any(t.startswith("topic:") for t in tags)
+
+
+def test_preset_country_reports_sent_and_listed(monkeypatch, tmp_path, capsys):
+    # A3
+    import sys
+
+    _rc, urls = _run_fetch(monkeypatch, tmp_path, "--preset", "country-reports")
+    from publicdocs_harvest.sources import worldbank
+
+    want = "^".join(worldbank.PRESETS["country-reports"]).replace(" ", "+")
+    assert f"docty_exact={want}" in urls[0]
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["wb", "fetch", "--list-doc-types", "--preset", "country-reports"])
+    assert worldbank.main() == 0
+    assert capsys.readouterr().out.split("\n")[:-1] == worldbank.PRESETS["country-reports"]
+
+
+def test_doc_types_overrides_preset(monkeypatch, tmp_path):
+    _rc, urls = _run_fetch(monkeypatch, tmp_path, "--preset", "country-reports", "--doc-types", "Brief")
+    assert _qs(urls[0])["docty_exact"] == ["Brief"]
+
+
+def test_lang_default_english_any_drops_filter_other_passes_through(monkeypatch, tmp_path):
+    # A4
+    _rc, urls = _run_fetch(monkeypatch, tmp_path)
+    assert _qs(urls[0])["lang_exact"] == ["English"]
+    _rc, urls = _run_fetch(monkeypatch, tmp_path, "--lang", "any")
+    assert "lang_exact" not in urls[0]
+    _rc, urls = _run_fetch(monkeypatch, tmp_path, "--lang", "Portuguese")
+    assert _qs(urls[0])["lang_exact"] == ["Portuguese"]
+
+
+def test_lang_recorded_in_meta_and_tag(monkeypatch, tmp_path):
+    from publicdocs_harvest.sources.worldbank import manifest_entry
+
+    doc = {"id": "7", "display_title": "Open Brazil", "pdfurl": "https://x.example/a.pdf", "lang": "Portuguese"}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, {"x": [doc]}, {"https://x.example/a.pdf": b"%PDF-1"},
+                                 "--lang", "any")
+    assert recs[0]["lang"] == "Portuguese"
+    assert "lang:Portuguese" in manifest_entry(recs[0], "files/x.pdf")["tags"]
