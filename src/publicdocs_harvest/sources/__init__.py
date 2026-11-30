@@ -2,9 +2,11 @@
 
 from types import ModuleType
 
-from . import brave, govinfo, imf, worldbank
+from . import brave, govinfo, imf, undp_nhdr, worldbank
 
-SOURCES: dict[str, ModuleType] = {"worldbank": worldbank, "brave": brave, "govinfo": govinfo, "imf": imf}
+SOURCES: dict[str, ModuleType] = {
+    "worldbank": worldbank, "brave": brave, "govinfo": govinfo, "imf": imf, "undp_nhdr": undp_nhdr,
+}
 
 
 def get_source(name: str) -> ModuleType:

@@ -19,6 +19,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 |---|---|---|---|
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
 | IMF country reports (Article IV, staff reports, selected issues) | `sources/imf.py` | Crossref API (no key) for DOIs and metadata; imf.org page found via Brave Search (`BRAVE_API_KEY`), PDF from that page (eLibrary blocks crawlers, see #25) | new, needs a real-host run |
+| UNDP National Human Development Reports | `sources/undp_nhdr.py` | HTML listing on hdr.undp.org (no API); ~25 of 217 countries have one since 2021 | working, low coverage (see issue #34) |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
@@ -39,6 +40,9 @@ uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,USA,BR
 # Newest analytical country reports, no topic filter, English only (--lang any keeps all languages)
 uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,SUR --since 2021-01-01 --preset country-reports --topics "" --limit 5
 # Override the document-type filter with --doc-types "Policy Note,Brief"; --list-doc-types shows the defaults.
+# UNDP National Human Development Reports (HTML listing, 2 s between requests; --limit applies per country)
+uv run publicdocs-undp-nhdr fetch  --out ./data/undp_nhdr --countries IRQ,BWA,ZAF --since 2021-01-01 --limit 1
+uv run publicdocs-undp-nhdr bundle --out ./data/undp_nhdr
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
