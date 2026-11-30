@@ -10,7 +10,11 @@ downloaded. Without a key, or without a matching result, the record is skipped. 
 and requests to imf.org are at least 2 s apart; anything that is not a PDF is skipped.
 
   uv run publicdocs-imf fetch  --out ./data/imf --countries BOL,USA,BRA,IND,SUR --since 2021-01-01
+  uv run publicdocs-imf retype --out ./data/imf
   uv run publicdocs-imf bundle --out ./data/imf
+
+``retype`` re-derives ``docty`` for records already in meta.jsonl from each DOI's Crossref title and subtitle
+(a bare country title such as "Bolivia" hides "Article IV"); files are not touched.
 """
 from __future__ import annotations
 
@@ -78,6 +82,18 @@ def doc_type(title: str) -> str:
     if "article iv" in low:
         return "Article IV"
     return "Country Report"
+
+
+def work_by_doi(doi: str) -> dict:
+    return json.loads(http_get(f"{API}/{urllib.parse.quote(doi, safe='/')}", timeout=60))["message"]
+
+
+def doc_type_of_work(work: dict) -> str:
+    """Document type from every title-like Crossref field; the title alone is often just the country name."""
+    texts = []
+    for field in ("title", "subtitle", "short-title", "original-title"):
+        texts.extend(t for t in (work.get(field) or []) if isinstance(t, str))
+    return doc_type(" ".join(texts))
 
 
 def landing_url(item: dict) -> str | None:
@@ -236,6 +252,32 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_retype(args: argparse.Namespace) -> int:
+    meta_path = Path(args.out) / "meta.jsonl"
+    recs = read_meta(meta_path)
+    changed = failed = 0
+    for i, rec in enumerate(recs):
+        if i:
+            time.sleep(args.delay)
+        try:
+            new = doc_type_of_work(work_by_doi(str(rec["id"])))
+        except (RuntimeError, urllib.error.URLError, TimeoutError, ValueError, KeyError, OSError) as e:
+            print(f"keep {rec['id']}: Crossref lookup failed ({e})", file=sys.stderr)
+            failed += 1
+            continue
+        if new != rec.get("docty") and new != "Country Report":  # never downgrade to the fallback
+            print(f"{rec['id']}: {rec.get('docty')} -> {new} | {rec.get('title', '')[:60]}")
+            rec["docty"] = new
+            changed += 1
+    if changed and not args.dry_run:
+        tmp = meta_path.with_name(meta_path.name + ".tmp")
+        tmp.write_text("".join(json.dumps(r) + "\n" for r in recs))
+        os.replace(tmp, meta_path)
+    verb = "would change" if args.dry_run else "changed"
+    print(f"done: {verb} {changed} of {len(recs)} records, {failed} lookups failed")
+    return 0
+
+
 def manifest_entry(rec: dict, zip_path: str) -> dict:
     tags = ["source:imf", f"id:imf:{rec['id']}", f"doi:{rec['id']}"]
     if rec.get("repnb"):
@@ -288,12 +330,16 @@ def main() -> int:
     f.add_argument("--delay", type=float, default=1.0, help="seconds between Crossref requests")
     f.add_argument("--download-delay", type=float, default=MIN_DELAY, help="seconds between imf.org requests (at least 2)")
     f.add_argument("--brave-api", default=None, help=argparse.SUPPRESS)
+    r = sub.add_parser("retype", help="re-derive docty of existing records from Crossref title/subtitle")
+    r.add_argument("--out", required=True)
+    r.add_argument("--delay", type=float, default=1.0, help="seconds between Crossref requests")
+    r.add_argument("--dry-run", action="store_true", help="print changes without rewriting meta.jsonl")
     b = sub.add_parser("bundle")
     b.add_argument("--out", required=True)
     b.add_argument("--max-mb", type=int, default=90)
     b.add_argument("--max-entry-mb", type=int, default=48)
     args = p.parse_args()
-    return cmd_fetch(args) if args.cmd == "fetch" else cmd_bundle(args)
+    return {"fetch": cmd_fetch, "retype": cmd_retype}.get(args.cmd, cmd_bundle)(args)
 
 
 if __name__ == "__main__":
