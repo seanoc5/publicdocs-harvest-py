@@ -127,3 +127,36 @@ def test_fetch_skips_file_disallowed_by_robots(monkeypatch, tmp_path, capsys):
     assert "skip (robots.txt): https://blocked.example/a.pdf" in capsys.readouterr().err
     assert '"id": "2"' in (tmp_path / "meta.jsonl").read_text()
     assert '"id": "1"' not in (tmp_path / "meta.jsonl").read_text()
+
+
+def _wb(country):
+    rec = {"id": "9", "topic": "t", "country": country, "sha256": "ab" * 32}
+    return manifest_entry(rec, "files/x.pdf")["tags"]
+
+
+def test_id_tag_and_iso3_single():
+    tags = _wb("Bolivia")
+    assert "id:worldbank:9" in tags
+    assert "country:Bolivia" in tags and "iso3:BOL" in tags
+
+
+def test_iso3_region_and_unknown_get_no_tag():
+    for value in ("Africa", "World", "Atlantis"):
+        tags = _wb(value)
+        assert f"country:{value}" in tags
+        assert not [t for t in tags if t.startswith("iso3:")]
+
+
+def test_iso3_multiple_and_comma_names():
+    assert [t for t in _wb("Brazil,India") if t.startswith("iso3:")] == ["iso3:BRA", "iso3:IND"]
+    assert [t for t in _wb("Brazil; India, Africa") if t.startswith("iso3:")] == ["iso3:BRA", "iso3:IND"]
+    got = [t for t in _wb("Korea, Republic of, Egypt, Arab Republic of, Kenya") if t.startswith("iso3:")]
+    assert got == ["iso3:KOR", "iso3:EGY", "iso3:KEN"]
+
+
+def test_no_country_no_iso3():
+    assert not [t for t in _wb(None) if t.startswith(("iso3:", "country:"))]
+
+
+def test_bare_congo_is_ambiguous_no_tag():
+    assert not [t for t in _wb("Congo") if t.startswith("iso3:")]

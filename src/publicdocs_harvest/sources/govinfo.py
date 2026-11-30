@@ -148,7 +148,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
-    tags = ["source:govinfo", f"govinfo-id:{rec['id']}"]
+    tags = ["source:govinfo", f"id:govinfo:{rec['id']}", f"govinfo-id:{rec['id']}"]
     if rec.get("collection"):
         tags.append(f"collection:{rec['collection']}")
     if rec.get("docty"):
