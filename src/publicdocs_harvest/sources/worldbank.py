@@ -6,7 +6,8 @@ Two subcommands:
 
   fetch   query the public WDS search API (no key) per topic, keep the policy-ish
           document types, download each PDF (or the plain-text rendition when there is
-          no PDF) and append one metadata line per document to <out>/meta.jsonl.
+          no PDF, or the "PDF" is not a PDF; those records get "fallback": "txt") and
+          append one metadata line per document to <out>/meta.jsonl.
           Resumable: documents already in meta.jsonl with a file on disk are skipped.
 
   bundle  write <out>/bundles/part-NNN.zip files (each under --max-mb) holding the
@@ -119,6 +120,23 @@ def split_csv(text: str | None, default: list[str]) -> list[str]:
     return [t.strip() for t in text.split(",") if t.strip()] if text else list(default)
 
 
+def _download(doc_id: str, src: str, ext: str, robots, delay: float):
+    """Fetch one rendition; returns (body, url, ext), or None (reason printed) when unusable."""
+    if not robots.allowed(src):
+        print(f"skip (robots.txt): {src}", file=sys.stderr)
+        return None
+    try:
+        body = http_get(src)
+    except RuntimeError as e:
+        print(f"skip {doc_id}: {e}", file=sys.stderr)
+        return None
+    time.sleep(delay)
+    if ext == ".pdf" and not body.startswith(b"%PDF"):
+        print(f"skip {doc_id}: not a PDF ({len(body)} bytes)", file=sys.stderr)
+        return None
+    return body, src, ext
+
+
 def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -> int:
     """One query pass (optionally restricted to one country); returns documents added."""
     # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
@@ -142,23 +160,17 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
                 if not doc_id or doc_id in seen:
                     continue
                 pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
-                src, ext = (pdf, ".pdf") if pdf else (txt, ".txt")
-                if not src:
-                    continue
                 title = (d.get("display_title") or "").strip()
+                got = _download(doc_id, pdf, ".pdf", robots, args.delay) if pdf else None
+                fallback = None
+                if got is None and txt:
+                    # No PDF, or the "PDF" was an HTML error page: take the text rendition.
+                    got = _download(doc_id, txt, ".txt", robots, args.delay)
+                    fallback = "txt" if pdf and got else None
+                if got is None:
+                    continue
+                body, src, ext = got
                 rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
-                if not robots.allowed(src):
-                    print(f"skip (robots.txt): {src}", file=sys.stderr)
-                    continue
-                try:
-                    body = http_get(src)
-                except RuntimeError as e:
-                    print(f"skip {doc_id}: {e}", file=sys.stderr)
-                    continue
-                time.sleep(args.delay)
-                if ext == ".pdf" and not body.startswith(b"%PDF"):
-                    print(f"skip {doc_id}: not a PDF ({len(body)} bytes)", file=sys.stderr)
-                    continue
                 (out / rel).write_bytes(body)
                 rec = {
                     "id": doc_id,
@@ -174,6 +186,8 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
                     "bytes": len(body),
                     "sha256": hashlib.sha256(body).hexdigest(),
                 }
+                if fallback:
+                    rec["fallback"] = fallback
                 meta_out.write(json.dumps(rec) + "\n")
                 meta_out.flush()
                 seen[doc_id] = rec
