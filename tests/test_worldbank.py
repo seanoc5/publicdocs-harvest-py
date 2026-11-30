@@ -417,3 +417,109 @@ def test_lang_recorded_in_meta_and_tag(monkeypatch, tmp_path):
                                  "--lang", "any")
     assert recs[0]["lang"] == "Portuguese"
     assert "lang:Portuguese" in manifest_entry(recs[0], "files/x.pdf")["tags"]
+
+
+# --- #35: two distinct reports per country -------------------------------------------------
+
+def _doc(i, title, country="Kenya", docdt=None):
+    d = {"id": str(i), "display_title": title, "count": country, "pdfurl": f"https://h/{i}.pdf"}
+    if docdt:
+        d["docdt"] = docdt
+    return d
+
+
+def _bodies(**sizes):
+    return {f"https://h/{i}.pdf": b"%PDF" + b"x" * n for i, n in sizes.items()}
+
+
+def test_stem_normalisation():
+    from publicdocs_harvest.sources.worldbank import title_stem
+
+    assert title_stem("Kenya  PEA 2023 : Annex 1") == "kenya pea 2023"
+    assert title_stem("KENYA PEA 2023") == "kenya pea 2023"
+
+
+def test_preset_skips_same_report_across_pages_and_logs(monkeypatch, tmp_path, capsys):
+    # C1 + C3: second part of the same report is skipped, the next distinct report is taken.
+    pages = {"x": [_doc(1, "Kenya PEA 2023 : Part A"), _doc(2, "Kenya PEA 2023 : Part B"),
+                   _doc(3, "Kenya CPF 2024")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 9, "3": 5}),
+                                 "--preset", "country-reports", "--limit", "2", "--page-size", "1")
+    assert [r["id"] for r in recs] == ["1", "3"]
+    assert "skip 2: same report as 1" in capsys.readouterr().err
+
+
+def test_preset_same_stem_on_one_page_prefers_largest(monkeypatch, tmp_path, capsys):
+    # C2 tail: both hits are on one page; the bigger file wins.
+    pages = {"x": [_doc(1, "Kenya PEA 2023"), _doc(2, "Kenya PEA 2023")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 50}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["2"]
+    assert "skip 1: same report as 2" in capsys.readouterr().err
+
+
+def test_preset_respects_reports_already_in_meta(monkeypatch, tmp_path, capsys):
+    (tmp_path / "meta.jsonl").write_text(
+        json.dumps({"id": "9", "path": "files/o.pdf", "title": "Kenya PEA 2023", "country": "Kenya"}) + "\n")
+    pages = {"x": [_doc(1, "Kenya PEA 2023 : Annex"), _doc(2, "Other")]}
+    _rc, got, _recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                "--preset", "country-reports")
+    assert got == ["https://h/2.pdf"]
+    assert "skip 1: same report as 9" in capsys.readouterr().err
+
+
+def test_preset_same_stem_same_date_is_one_report(monkeypatch, tmp_path, capsys):
+    pages = {"x": [_doc(1, "Kenya Economic Update : Part A", docdt="2023-12-01T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Part B", docdt="2023-12-01T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 9}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["2"]
+    assert "skip 1: same report as 2" in capsys.readouterr().err
+
+
+def test_preset_same_stem_different_dates_are_both_kept(monkeypatch, tmp_path):
+    # Editions of a series share a stem but not a date.
+    pages = {"x": [_doc(1, "Kenya Economic Update : Navigating Headwinds", docdt="2023-12-01T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Securing Growth", docdt="2024-06-10T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["1", "2"]
+
+
+def test_preset_new_edition_not_blocked_by_meta(monkeypatch, tmp_path):
+    (tmp_path / "meta.jsonl").write_text(json.dumps(
+        {"id": "9", "path": "files/o.pdf", "title": "Kenya Economic Update : Old", "country": "Kenya",
+         "date": "2023-12-01"}) + "\n")
+    pages = {"x": [_doc(1, "Kenya Economic Update : New", docdt="2024-06-10T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Old Annex", docdt="2023-12-01T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                 "--preset", "country-reports")
+    # 1 (new edition, new date) is kept; 2 shares the held edition's date and is skipped.
+    assert [r["id"] for r in recs] == ["9", "1"]
+    assert _got == ["https://h/1.pdf"]
+
+
+def test_same_title_other_country_is_kept(monkeypatch, tmp_path):
+    pages = {"x": [_doc(1, "Poverty Assessment", "Kenya"), _doc(2, "Poverty Assessment", "Peru")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["1", "2"]
+
+
+def test_preset_skips_parts_and_notices_unless_keep_parts(monkeypatch, tmp_path, capsys):
+    titles = ["SCD Information Notice", "CPF Annex 2", "Concept Note: X", "AIDE MEMOIRE Y", "Real Report"]
+    pages = {"x": [_doc(i, t) for i, t in enumerate(titles, 1)]}
+    bodies = _bodies(**{str(i): 5 for i in range(1, 6)})
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, bodies, "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["5"]
+    assert capsys.readouterr().err.count("part/notice") == 4
+    out2 = tmp_path / "k"
+    out2.mkdir()
+    _rc, _got, recs = _fetch_env(monkeypatch, out2, pages, bodies, "--preset", "country-reports", "--keep-parts")
+    assert len(recs) == 5
+
+
+def test_without_preset_nothing_is_filtered(monkeypatch, tmp_path):
+    pages = {"x": [_doc(1, "Kenya PEA"), _doc(2, "Kenya PEA : Annex 1"), _doc(3, "Information Notice")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5, "3": 5}))
+    assert [r["id"] for r in recs] == ["1", "2", "3"]
