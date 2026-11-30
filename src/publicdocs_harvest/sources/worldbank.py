@@ -156,7 +156,33 @@ def _download(doc_id: str, src: str, ext: str, robots, delay: float):
     return body, src, ext
 
 
-def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -> int:
+# Parts and notices that are not a report in their own right (--preset only; --keep-parts keeps them).
+PART_RE = re.compile(r"Information Notice|Annex\s*\d|Concept Note|Aide Memoire", re.IGNORECASE)
+
+
+def title_stem(title: str) -> str:
+    """Report identity: the title before ' : ' (an annex/part suffix), lower-cased, spaces collapsed."""
+    return " ".join(title.split(" : ")[0].lower().split())
+
+
+def _get_doc(d: dict, robots, delay: float):
+    """Download one document (PDF, else text rendition); (id, title, body, src, ext, fallback) or None."""
+    doc_id = str(d.get("id", "")).strip()
+    pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
+    title = (d.get("display_title") or "").strip()
+    got = _download(doc_id, pdf, ".pdf", robots, delay) if pdf else None
+    fallback = None
+    if got is None and txt:
+        # No PDF, or the "PDF" was an HTML error page: take the text rendition.
+        got = _download(doc_id, txt, ".txt", robots, delay)
+        fallback = "txt" if pdf and got else None
+    if got is None:
+        return None
+    body, src, ext = got
+    return doc_id, title, body, src, ext, fallback
+
+
+def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots, taken) -> int:
     """One query pass (optionally restricted to one country); returns documents added."""
     # Round-robin over topics, a page at a time, so a small --limit still spans every topic.
     # A None topic is the no-topic query (newest documents of any subject).
@@ -174,23 +200,34 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
             offsets[topic] += args.page_size
             if not batch or offsets[topic] >= int(page.get("total", 0)):
                 exhausted.add(topic)
+            # Pick this page's documents. With --preset, drop parts/notices and documents whose
+            # report (title stem) was already taken for the country; hits sharing a stem on
+            # this page compete and the largest file wins.
+            groups: dict[tuple, list[dict]] = {}
             for d in batch:
-                if added >= args.limit:
-                    break
                 doc_id = str(d.get("id", "")).strip()
                 if not doc_id or doc_id in seen:
                     continue
-                pdf, txt = https(d.get("pdfurl")), https(d.get("txturl"))
                 title = (d.get("display_title") or "").strip()
-                got = _download(doc_id, pdf, ".pdf", robots, args.delay) if pdf else None
-                fallback = None
-                if got is None and txt:
-                    # No PDF, or the "PDF" was an HTML error page: take the text rendition.
-                    got = _download(doc_id, txt, ".txt", robots, args.delay)
-                    fallback = "txt" if pdf and got else None
-                if got is None:
+                if args.preset and not args.keep_parts and PART_RE.search(title):
+                    print(f"skip {doc_id}: part/notice", file=sys.stderr)
                     continue
-                body, src, ext = got
+                key = (d.get("count"), title_stem(title)) if args.preset and title_stem(title) else (None, doc_id)
+                if key in taken:
+                    print(f"skip {doc_id}: same report as {taken[key]}", file=sys.stderr)
+                    continue
+                groups.setdefault(key, []).append(d)
+            for key, docs in groups.items():
+                if added >= args.limit:
+                    break
+                tries = [(d, _get_doc(d, robots, args.delay)) for d in docs]
+                tries = [(d, g) for d, g in tries if g]
+                if not tries:
+                    continue
+                d, (doc_id, title, body, src, ext, fallback) = max(tries, key=lambda t: len(t[1][2]))
+                for other, _g in tries:
+                    if other is not d:
+                        print(f"skip {other.get('id')}: same report as {doc_id}", file=sys.stderr)
                 rel = f"files/wb-{doc_id}-{slug(title)}{ext}"
                 (out / rel).write_bytes(body)
                 rec = {
@@ -213,6 +250,8 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots) -
                 meta_out.write(json.dumps(rec) + "\n")
                 meta_out.flush()
                 seen[doc_id] = rec
+                if args.preset and key[1] != doc_id:
+                    taken[key] = doc_id
                 added += 1
                 print(f"[{added}/{args.limit}] {rec['date']} {rec['docty']} | {rec['country']} | {title[:80]}")
     return added
@@ -257,12 +296,18 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
     robots = Robots()
     added = 0
+    # (country, title stem) -> id of the report already held (meta.jsonl or this run); --preset only.
+    taken: dict[tuple, str] = {}
+    if args.preset:
+        for rid, r in seen.items():
+            if r.get("title") and title_stem(r["title"]):
+                taken.setdefault((r.get("country"), title_stem(r["title"])), rid)
     with meta_path.open("a") as meta_out:
         # --limit applies per country; without --countries there is one unfiltered pass.
         for country in names or [None]:
             if country:
                 print(f"== {country} ==")
-            added += _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots)
+            added += _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots, taken)
     print(f"done: {added} new documents, {len(seen)} total in {meta_path}")
     return 0
 
@@ -321,6 +366,8 @@ def main() -> int:
     f.add_argument("--preset", choices=sorted(PRESETS),
                    help="document-type preset (country-reports: CEM, SCD, CPF, PER, poverty, CCDR, policy notes, "
                    "economic updates); --doc-types overrides it")
+    f.add_argument("--keep-parts", action="store_true",
+                   help="with --preset, keep information notices, annexes, concept notes and aide-memoires")
     f.add_argument("--lang", default="English", help='document language (default: English; "any" keeps all)')
     f.add_argument("--list-doc-types", action="store_true", help="print the document types (of --preset) and exit")
     f.add_argument("--since", help="earliest document date, YYYY-MM-DD")
