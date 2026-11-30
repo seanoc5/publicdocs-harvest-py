@@ -9,7 +9,8 @@ First version: one collection at a time, ``CRPT`` (congressional committee repor
 
 With --query the official Search Service (``POST /search``) picks the packages, within the collection and
 --since date, paged by offset mark; each is then downloaded as in the listing path, plus one request to
-``/packages/<id>/summary`` for the docClass and congress that search results do not carry.
+``/packages/<id>/summary`` (made before the PDF, so a used-up quota costs no download) for the docClass and
+congress that search results do not carry.
 Note --since differs: "modified since" for the listing, "published on or after" with --query.
 
 API key: GOVINFO_API_KEY (free from https://api.data.gov/signup/); without it DEMO_KEY is used, which
@@ -202,6 +203,11 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     if not robots.allowed(src):
                         print(f"skip {pid}: disallowed by robots.txt", file=sys.stderr)
                         continue
+                    # Summary first: a 429 here must not cost a PDF download that the next run repeats.
+                    try:
+                        pkg = fill_from_summary(pkg, key)
+                    finally:
+                        time.sleep(args.delay)
                     try:
                         body = api_get(src, key)
                     except RuntimeError as e:
@@ -214,8 +220,6 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     if not body.startswith(b"%PDF"):
                         print(f"skip {pid}: not a PDF ({len(body)} bytes)", file=sys.stderr)
                         continue
-                    pkg = fill_from_summary(pkg, key)
-                    time.sleep(args.delay)
                     rel = f"files/govinfo-{pid}-{slug(pkg.get('title') or '')}.pdf"
                     (out / rel).write_bytes(body)
                     rec = record_for(pkg, args.collection, rel, body)
