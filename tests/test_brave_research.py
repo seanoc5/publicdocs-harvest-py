@@ -87,3 +87,12 @@ def test_research_disabled_surfaces_status(fake_server):
     with pytest.raises(HttpError) as e:
         run_research(url, "key", 1, 2, ["a"], None)
     assert e.value.status == 503
+
+
+def test_brave_manifest_entry_id_tag():
+    from publicdocs_harvest.sources.brave import manifest_entry
+
+    rec = {"id": "abc123", "url": "https://example.org/x", "query": "q", "sha256": "ab" * 32}
+    tags = manifest_entry(rec, "files/x.html")["tags"]
+    assert "id:brave:abc123" in tags
+    assert not [t for t in tags if t.startswith("iso3:")]

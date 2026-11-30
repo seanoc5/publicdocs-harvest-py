@@ -114,7 +114,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
     host = urllib.parse.urlsplit(rec["url"]).netloc
-    tags = ["source:brave", f"site:{host}", f"query:{rec['query']}", f"url:{rec['url']}"]
+    tags = ["source:brave", f"id:brave:{rec['id']}", f"site:{host}", f"query:{rec['query']}", f"url:{rec['url']}"]
     if rec.get("fetched_at"):
         tags.append(f"year:{rec['fetched_at'][:4]}")
     title = " ".join((rec.get("title") or "").split())

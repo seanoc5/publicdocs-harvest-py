@@ -31,6 +31,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from ..countries import iso3_tags
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -193,11 +194,12 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
-    tags = ["source:worldbank", f"wb-id:{rec['id']}", f"topic:{rec['topic']}"]
+    tags = ["source:worldbank", f"id:worldbank:{rec['id']}", f"wb-id:{rec['id']}", f"topic:{rec['topic']}"]
     if rec.get("docty"):
         tags.append(f"docty:{rec['docty']}")
     if rec.get("country"):
         tags.append(f"country:{rec['country']}")
+        tags.extend(iso3_tags(rec["country"]))
     if rec.get("date"):
         tags.append(f"year:{rec['date'][:4]}")
     if rec.get("url"):
