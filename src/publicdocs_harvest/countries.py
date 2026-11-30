@@ -278,3 +278,21 @@ def iso3_codes(value: str | None) -> list[str]:
 
 def iso3_tags(value: str | None) -> list[str]:
     return [f"iso3:{c}" for c in iso3_codes(value)]
+
+
+_NAMES_LONGEST_FIRST = sorted((n for n in NAME_TO_ISO3 if "," not in n), key=len, reverse=True)
+
+
+def countries_in_text(text: str | None) -> list[str]:
+    """ISO3 codes of countries named in free text (whole words; longest name first, so "Equatorial Guinea"
+    is not also "Guinea"). Names containing a comma ("Korea, Republic of") are not searched for."""
+    rest = f" {_norm(text or '')} "
+    codes: list[str] = []
+    for name in _NAMES_LONGEST_FIRST:
+        pat = rf"(?<![\w]){re.escape(name)}(?![\w])"
+        if re.search(pat, rest):
+            rest = re.sub(pat, " ", rest)
+            code = NAME_TO_ISO3[name]
+            if code not in codes:
+                codes.append(code)
+    return codes
