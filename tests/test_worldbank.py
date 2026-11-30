@@ -421,8 +421,11 @@ def test_lang_recorded_in_meta_and_tag(monkeypatch, tmp_path):
 
 # --- #35: two distinct reports per country -------------------------------------------------
 
-def _doc(i, title, country="Kenya", size=None):
-    return {"id": str(i), "display_title": title, "count": country, "pdfurl": f"https://h/{i}.pdf"}
+def _doc(i, title, country="Kenya", docdt=None):
+    d = {"id": str(i), "display_title": title, "count": country, "pdfurl": f"https://h/{i}.pdf"}
+    if docdt:
+        d["docdt"] = docdt
+    return d
 
 
 def _bodies(**sizes):
@@ -463,6 +466,37 @@ def test_preset_respects_reports_already_in_meta(monkeypatch, tmp_path, capsys):
                                 "--preset", "country-reports")
     assert got == ["https://h/2.pdf"]
     assert "skip 1: same report as 9" in capsys.readouterr().err
+
+
+def test_preset_same_stem_same_date_is_one_report(monkeypatch, tmp_path, capsys):
+    pages = {"x": [_doc(1, "Kenya Economic Update : Part A", docdt="2023-12-01T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Part B", docdt="2023-12-01T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 9}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["2"]
+    assert "skip 1: same report as 2" in capsys.readouterr().err
+
+
+def test_preset_same_stem_different_dates_are_both_kept(monkeypatch, tmp_path):
+    # Editions of a series share a stem but not a date.
+    pages = {"x": [_doc(1, "Kenya Economic Update : Navigating Headwinds", docdt="2023-12-01T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Securing Growth", docdt="2024-06-10T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                 "--preset", "country-reports")
+    assert [r["id"] for r in recs] == ["1", "2"]
+
+
+def test_preset_new_edition_not_blocked_by_meta(monkeypatch, tmp_path):
+    (tmp_path / "meta.jsonl").write_text(json.dumps(
+        {"id": "9", "path": "files/o.pdf", "title": "Kenya Economic Update : Old", "country": "Kenya",
+         "date": "2023-12-01"}) + "\n")
+    pages = {"x": [_doc(1, "Kenya Economic Update : New", docdt="2024-06-10T00:00:00Z"),
+                   _doc(2, "Kenya Economic Update : Old Annex", docdt="2023-12-01T00:00:00Z")]}
+    _rc, _got, recs = _fetch_env(monkeypatch, tmp_path, pages, _bodies(**{"1": 5, "2": 5}),
+                                 "--preset", "country-reports")
+    # 1 (new edition, new date) is kept; 2 shares the held edition's date and is skipped.
+    assert [r["id"] for r in recs] == ["9", "1"]
+    assert _got == ["https://h/1.pdf"]
 
 
 def test_same_title_other_country_is_kept(monkeypatch, tmp_path):

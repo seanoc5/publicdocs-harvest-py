@@ -165,6 +165,15 @@ def title_stem(title: str) -> str:
     return " ".join(title.split(" : ")[0].lower().split())
 
 
+def report_key(country, title: str, date) -> tuple:
+    """Report identity within a country: title stem plus document date (YYYY-MM-DD).
+
+    The stem alone would merge editions of a series (e.g. successive Economic Updates);
+    parts of one report share a date.
+    """
+    return (country, title_stem(title), (date or "")[:10])
+
+
 def _get_doc(d: dict, robots, delay: float):
     """Download one document (PDF, else text rendition); (id, title, body, src, ext, fallback) or None."""
     doc_id = str(d.get("id", "")).strip()
@@ -201,7 +210,7 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots, t
             if not batch or offsets[topic] >= int(page.get("total", 0)):
                 exhausted.add(topic)
             # Pick this page's documents. With --preset, drop parts/notices and documents whose
-            # report (title stem) was already taken for the country; hits sharing a stem on
+            # report (title stem + date) was already taken for the country; hits sharing a stem on
             # this page compete and the largest file wins.
             groups: dict[tuple, list[dict]] = {}
             for d in batch:
@@ -212,7 +221,8 @@ def _fetch_pass(args, topics, doc_types, country, out, meta_out, seen, robots, t
                 if args.preset and not args.keep_parts and PART_RE.search(title):
                     print(f"skip {doc_id}: part/notice", file=sys.stderr)
                     continue
-                key = (d.get("count"), title_stem(title)) if args.preset and title_stem(title) else (None, doc_id)
+                key = (report_key(d.get("count"), title, d.get("docdt"))
+                       if args.preset and title_stem(title) else (None, doc_id, ""))
                 if key in taken:
                     print(f"skip {doc_id}: same report as {taken[key]}", file=sys.stderr)
                     continue
@@ -296,12 +306,12 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
     robots = Robots()
     added = 0
-    # (country, title stem) -> id of the report already held (meta.jsonl or this run); --preset only.
+    # (country, title stem, date) -> id of the report already held (meta.jsonl or this run); --preset only.
     taken: dict[tuple, str] = {}
     if args.preset:
         for rid, r in seen.items():
             if r.get("title") and title_stem(r["title"]):
-                taken.setdefault((r.get("country"), title_stem(r["title"])), rid)
+                taken.setdefault(report_key(r.get("country"), r["title"], r.get("date")), rid)
     with meta_path.open("a") as meta_out:
         # --limit applies per country; without --countries there is one unfiltered pass.
         for country in names or [None]:
