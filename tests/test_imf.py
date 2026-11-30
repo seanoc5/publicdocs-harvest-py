@@ -146,6 +146,7 @@ def test_retype_rewrites_meta_only(monkeypatch, tmp_path):
         "10.5089/b": {"title": ["Peru"]},
     }
     recs = [{"id": d, "docty": "Country Report", "title": works[d]["title"][0], "sha256": "x"} for d in works]
+    recs[1]["docty"] = "Selected Issues"  # already typed; Crossref has no subtitle, so it must stay
     recs.append({"id": "10.5089/c", "docty": "Country Report", "title": "Chile", "sha256": "y"})
     meta = tmp_path / "meta.jsonl"
     meta.write_text("".join(json.dumps(r) + "\n" for r in recs))
@@ -166,6 +167,6 @@ def test_retype_rewrites_meta_only(monkeypatch, tmp_path):
     args.dry_run = False
     assert imf.cmd_retype(args) == 0
     out = [json.loads(l) for l in meta.read_text().splitlines()]
-    assert [r["docty"] for r in out] == ["Article IV", "Country Report", "Country Report"]  # failed lookup keeps record
+    assert [r["docty"] for r in out] == ["Article IV", "Selected Issues", "Country Report"]  # failed lookup keeps record
     assert out[0]["sha256"] == "x" and not list(tmp_path.glob("*.tmp"))
     assert (tmp_path / "files" / "f.pdf").read_bytes() == b"%PDF"

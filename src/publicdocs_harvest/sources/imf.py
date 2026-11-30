@@ -265,7 +265,7 @@ def cmd_retype(args: argparse.Namespace) -> int:
             print(f"keep {rec['id']}: Crossref lookup failed ({e})", file=sys.stderr)
             failed += 1
             continue
-        if new != rec.get("docty"):
+        if new != rec.get("docty") and new != "Country Report":  # never downgrade to the fallback
             print(f"{rec['id']}: {rec.get('docty')} -> {new} | {rec.get('title', '')[:60]}")
             rec["docty"] = new
             changed += 1
