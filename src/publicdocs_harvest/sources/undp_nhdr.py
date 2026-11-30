@@ -34,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..countries import countries_in_text, iso3_codes
+from ..families import family_tag
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -289,7 +290,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
-    tags = ["source:undp_nhdr", f"id:undp_nhdr:{rec['id']}", f"docty:{rec.get('docty') or DOCTY}"]
+    tags = ["source:undp_nhdr", f"id:undp_nhdr:{rec['id']}", f"docty:{rec.get('docty') or DOCTY}",
+            family_tag("undp_nhdr", rec.get("docty") or DOCTY)]
     if rec.get("country"):  # an ISO3 code
         tags += [f"country:{rec['country']}", f"iso3:{rec['country']}"]
     if rec.get("date"):

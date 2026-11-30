@@ -1,0 +1,512 @@
+{
+  "rows": 0,
+  "os": 0,
+  "page": 0,
+  "total": 217097,
+  "documents": {
+    "facets": {
+      "docty_exact": {
+        "0": {
+          "count": 92906,
+          "name": "Procurement Plan",
+          "label": "Procurement Plan"
+        },
+        "1": {
+          "count": 23476,
+          "name": "Implementation Status and Results Report",
+          "label": "Implementation Status and Results Report"
+        },
+        "2": {
+          "count": 17142,
+          "name": "Auditing Document",
+          "label": "Auditing Document"
+        },
+        "3": {
+          "count": 9769,
+          "name": "Report",
+          "label": "Report"
+        },
+        "4": {
+          "count": 8256,
+          "name": "Agreement",
+          "label": "Agreement"
+        },
+        "5": {
+          "count": 7479,
+          "name": "Brief",
+          "label": "Brief"
+        },
+        "6": {
+          "count": 5455,
+          "name": "Project Paper",
+          "label": "Project Paper"
+        },
+        "7": {
+          "count": 4629,
+          "name": "Environmental and Social Commitment Plan",
+          "label": "Environmental and Social Commitment Plan"
+        },
+        "8": {
+          "count": 4478,
+          "name": "Environmental and Social Review Summary",
+          "label": "Environmental and Social Review Summary"
+        },
+        "9": {
+          "count": 4051,
+          "name": "Disbursement Letter",
+          "label": "Disbursement Letter"
+        },
+        "10": {
+          "count": 3617,
+          "name": "Project Information Document",
+          "label": "Project Information Document"
+        },
+        "11": {
+          "count": 3309,
+          "name": "Stakeholder Engagement Plan",
+          "label": "Stakeholder Engagement Plan"
+        },
+        "12": {
+          "count": 2290,
+          "name": "Environmental and Social Management Plan",
+          "label": "Environmental and Social Management Plan"
+        },
+        "13": {
+          "count": 2007,
+          "name": "Policy Research Working Paper",
+          "label": "Policy Research Working Paper"
+        },
+        "14": {
+          "count": 1867,
+          "name": "Implementation Completion and Results Report",
+          "label": "Implementation Completion and Results Report"
+        },
+        "15": {
+          "count": 1815,
+          "name": "Financing Agreement",
+          "label": "Financing Agreement"
+        },
+        "16": {
+          "count": 1604,
+          "name": "Implementation Completion Report Review",
+          "label": "Implementation Completion Report Review"
+        },
+        "17": {
+          "count": 1313,
+          "name": "Board Report",
+          "label": "Board Report"
+        },
+        "18": {
+          "count": 1274,
+          "name": "Project Appraisal Document",
+          "label": "Project Appraisal Document"
+        },
+        "19": {
+          "count": 1191,
+          "name": "Working Paper",
+          "label": "Working Paper"
+        },
+        "20": {
+          "count": 1184,
+          "name": "Aide Memoire",
+          "label": "Aide Memoire"
+        },
+        "21": {
+          "count": 1120,
+          "name": "Environmental Assessment",
+          "label": "Environmental Assessment"
+        },
+        "22": {
+          "count": 1029,
+          "name": "Program Information Document",
+          "label": "Program Information Document"
+        },
+        "23": {
+          "count": 999,
+          "name": "Minutes",
+          "label": "Minutes"
+        },
+        "24": {
+          "count": 981,
+          "name": "Program-for-Results Environmental and Social Systems Assessment",
+          "label": "Program-for-Results Environmental and Social Systems Assessment"
+        },
+        "25": {
+          "count": 930,
+          "name": "Environmental and Social Assessment",
+          "label": "Environmental and Social Assessment"
+        },
+        "26": {
+          "count": 911,
+          "name": "Announcement",
+          "label": "Announcement"
+        },
+        "27": {
+          "count": 862,
+          "name": "Grant or Trust Fund Agreement",
+          "label": "Grant or Trust Fund Agreement"
+        },
+        "28": {
+          "count": 810,
+          "name": "Loan Agreement",
+          "label": "Loan Agreement"
+        },
+        "29": {
+          "count": 810,
+          "name": "Procedure and Checklist",
+          "label": "Procedure and Checklist"
+        },
+        "30": {
+          "count": 777,
+          "name": "Trust Fund Administrative Agreement",
+          "label": "Trust Fund Administrative Agreement"
+        },
+        "31": {
+          "count": 625,
+          "name": "Climate Co-Benefits Assessment",
+          "label": "Climate Co-Benefits Assessment"
+        },
+        "32": {
+          "count": 618,
+          "name": "Social Assessment",
+          "label": "Social Assessment"
+        },
+        "33": {
+          "count": 580,
+          "name": "Environmental and Social Management Framework",
+          "label": "Environmental and Social Management Framework"
+        },
+        "34": {
+          "count": 578,
+          "name": "Resettlement Plan",
+          "label": "Resettlement Plan"
+        },
+        "35": {
+          "count": 545,
+          "name": "Project Agreement",
+          "label": "Project Agreement"
+        },
+        "36": {
+          "count": 468,
+          "name": "Letter",
+          "label": "Letter"
+        },
+        "37": {
+          "count": 441,
+          "name": "Publication",
+          "label": "Publication"
+        },
+        "38": {
+          "count": 380,
+          "name": "Program Document",
+          "label": "Program Document"
+        },
+        "39": {
+          "count": 374,
+          "name": "Annual Report",
+          "label": "Annual Report"
+        },
+        "40": {
+          "count": 305,
+          "name": "Country Climate and Development Report",
+          "label": "Country Climate and Development Report"
+        },
+        "41": {
+          "count": 302,
+          "name": "Country Partnership Framework",
+          "label": "Country Partnership Framework"
+        },
+        "42": {
+          "count": 247,
+          "name": "Newsletter",
+          "label": "Newsletter"
+        },
+        "43": {
+          "count": 236,
+          "name": "Board Summary",
+          "label": "Board Summary"
+        },
+        "44": {
+          "count": 228,
+          "name": "Journal Article",
+          "label": "Journal Article"
+        },
+        "45": {
+          "count": 206,
+          "name": "Policy Note",
+          "label": "Policy Note"
+        },
+        "46": {
+          "count": 186,
+          "name": "Project Information and Integrated Safeguards Data Sheet",
+          "label": "Project Information and Integrated Safeguards Data Sheet"
+        },
+        "47": {
+          "count": 174,
+          "name": "Working Paper (Numbered Series)",
+          "label": "Working Paper (Numbered Series)"
+        },
+        "48": {
+          "count": 169,
+          "name": "President's Speech",
+          "label": "President's Speech"
+        },
+        "49": {
+          "count": 166,
+          "name": "Standard Procurement Document",
+          "label": "Standard Procurement Document"
+        },
+        "50": {
+          "count": 165,
+          "name": "Integrated Safeguards Data Sheet",
+          "label": "Integrated Safeguards Data Sheet"
+        },
+        "51": {
+          "count": 162,
+          "name": "Program Appraisal Document",
+          "label": "Program Appraisal Document"
+        },
+        "52": {
+          "count": 162,
+          "name": "Program-for-Results Fiduciary Systems Assessment ",
+          "label": "Program-for-Results Fiduciary Systems Assessment "
+        },
+        "53": {
+          "count": 152,
+          "name": "Program-for-Results Technical Assessment",
+          "label": "Program-for-Results Technical Assessment"
+        },
+        "54": {
+          "count": 151,
+          "name": "Project Document",
+          "label": "Project Document"
+        },
+        "55": {
+          "count": 150,
+          "name": "IEG Evaluation",
+          "label": "IEG Evaluation"
+        },
+        "56": {
+          "count": 138,
+          "name": "ESMAP Paper",
+          "label": "ESMAP Paper"
+        },
+        "57": {
+          "count": 130,
+          "name": "Country Economic Memorandum",
+          "label": "Country Economic Memorandum"
+        },
+        "58": {
+          "count": 124,
+          "name": "Guarantee Agreement",
+          "label": "Guarantee Agreement"
+        },
+        "59": {
+          "count": 120,
+          "name": "Information Notice",
+          "label": "Information Notice"
+        },
+        "60": {
+          "count": 117,
+          "name": "Side Letter",
+          "label": "Side Letter"
+        },
+        "61": {
+          "count": 116,
+          "name": "Public Expenditure Review",
+          "label": "Public Expenditure Review"
+        },
+        "62": {
+          "count": 111,
+          "name": "Poverty Assessment",
+          "label": "Poverty Assessment"
+        },
+        "63": {
+          "count": 94,
+          "name": "Country Private Sector Diagnostics",
+          "label": "Country Private Sector Diagnostics"
+        },
+        "64": {
+          "count": 73,
+          "name": "Governor's Statement",
+          "label": "Governor's Statement"
+        },
+        "65": {
+          "count": 70,
+          "name": "Access to Information Summary of Request",
+          "label": "Access to Information Summary of Request"
+        },
+        "66": {
+          "count": 69,
+          "name": "Systematic Country Diagnostic",
+          "label": "Systematic Country Diagnostic"
+        },
+        "67": {
+          "count": 60,
+          "name": "Financial Sector Assessment Program (FSAP)",
+          "label": "Financial Sector Assessment Program (FSAP)"
+        },
+        "68": {
+          "count": 56,
+          "name": "CPF Completion and Learning Review Validation",
+          "label": "CPF Completion and Learning Review Validation"
+        },
+        "69": {
+          "count": 49,
+          "name": "Performance and Learning Review",
+          "label": "Performance and Learning Review"
+        },
+        "70": {
+          "count": 48,
+          "name": "Human Capital Review",
+          "label": "Human Capital Review"
+        },
+        "71": {
+          "count": 44,
+          "name": "CPF Completion and Learning Review Review",
+          "label": "CPF Completion and Learning Review Review"
+        },
+        "72": {
+          "count": 43,
+          "name": "Inspection Panel Notice of Registration",
+          "label": "Inspection Panel Notice of Registration"
+        },
+        "73": {
+          "count": 41,
+          "name": "Indigenous Peoples Plan",
+          "label": "Indigenous Peoples Plan"
+        },
+        "74": {
+          "count": 40,
+          "name": "Project Performance Assessment Report",
+          "label": "Project Performance Assessment Report"
+        },
+        "75": {
+          "count": 31,
+          "name": "Operational Procurement Guidance and Form",
+          "label": "Operational Procurement Guidance and Form"
+        },
+        "76": {
+          "count": 30,
+          "name": "Manual",
+          "label": "Manual"
+        },
+        "77": {
+          "count": 28,
+          "name": "Sustainable Cities Review",
+          "label": "Sustainable Cities Review"
+        },
+        "78": {
+          "count": 25,
+          "name": "Access to Information Committee Decision on Appeal",
+          "label": "Access to Information Committee Decision on Appeal"
+        },
+        "79": {
+          "count": 25,
+          "name": "Note on Cancelled Operation",
+          "label": "Note on Cancelled Operation"
+        },
+        "80": {
+          "count": 25,
+          "name": "Technical Annex",
+          "label": "Technical Annex"
+        },
+        "81": {
+          "count": 24,
+          "name": "",
+          "label": ""
+        },
+        "82": {
+          "count": 21,
+          "name": "Economic Updates and Modeling",
+          "label": "Economic Updates and Modeling"
+        },
+        "83": {
+          "count": 21,
+          "name": "Inspection Panel Report and Recommendation",
+          "label": "Inspection Panel Report and Recommendation"
+        },
+        "84": {
+          "count": 21,
+          "name": "Investigation Report",
+          "label": "Investigation Report"
+        },
+        "85": {
+          "count": 20,
+          "name": "World Bank Annual Report",
+          "label": "World Bank Annual Report"
+        },
+        "86": {
+          "count": 18,
+          "name": "Sanctions Board Decision",
+          "label": "Sanctions Board Decision"
+        },
+        "87": {
+          "count": 15,
+          "name": "Country Growth and Jobs Report",
+          "label": "Country Growth and Jobs Report"
+        },
+        "88": {
+          "count": 14,
+          "name": "Country Gender Assessment (CGA)",
+          "label": "Country Gender Assessment (CGA)"
+        },
+        "89": {
+          "count": 13,
+          "name": "Completion and Learning Review",
+          "label": "Completion and Learning Review"
+        },
+        "90": {
+          "count": 12,
+          "name": "Correspondence",
+          "label": "Correspondence"
+        },
+        "91": {
+          "count": 12,
+          "name": "Debt Management Performance Assessment",
+          "label": "Debt Management Performance Assessment"
+        },
+        "92": {
+          "count": 12,
+          "name": "Infrastructure Sector Assessment Program",
+          "label": "Infrastructure Sector Assessment Program"
+        },
+        "93": {
+          "count": 11,
+          "name": "Public Finance Review",
+          "label": "Public Finance Review"
+        },
+        "94": {
+          "count": 11,
+          "name": "World Development Report",
+          "label": "World Development Report"
+        },
+        "95": {
+          "count": 10,
+          "name": "Learning and Results Note",
+          "label": "Learning and Results Note"
+        },
+        "96": {
+          "count": 9,
+          "name": "Policy Paper",
+          "label": "Policy Paper"
+        },
+        "97": {
+          "count": 9,
+          "name": "Transcript",
+          "label": "Transcript"
+        },
+        "98": {
+          "count": 8,
+          "name": "Access to Information Appeals Board Decision on Appeal",
+          "label": "Access to Information Appeals Board Decision on Appeal"
+        },
+        "99": {
+          "count": 8,
+          "name": "Commodities Study",
+          "label": "Commodities Study"
+        }
+      }
+    }
+  }
+}

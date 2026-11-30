@@ -122,3 +122,13 @@ def test_issued_date_and_manifest_entry():
     e = imf.manifest_entry(rec, "f.pdf")
     assert "id:imf:10.5089/x.002" in e["tags"] and "year:2025" in e["tags"] and "report-no:CR/25/116" in e["tags"]
     assert "iso3:BOL" in e["tags"]
+
+
+def test_full_title_joins_crossref_title_and_subtitle():
+    item = {"title": ["Canada"], "subtitle": ["2025 Article IV Consultation-Press Release; and Staff Report"]}
+    assert imf.full_title(item) == "Canada: 2025 Article IV Consultation-Press Release; and Staff Report"
+    assert imf.doc_type(imf.full_title(item)) == "Article IV"
+    assert imf.matches_country(imf.full_title(item), "Canada")
+    assert imf.full_title({"title": ["Bolivia: 2021 Article IV Consultation"]}) == "Bolivia: 2021 Article IV Consultation"
+    assert imf.full_title({"title": ["Kenya"]}) == "Kenya"
+    assert imf.full_title({}) == ""

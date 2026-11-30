@@ -104,6 +104,28 @@ uv run publicdocs-send --out ./data/worldbank --source worldbank --config target
 
 Adding a target type: a `Sender` subclass under `src/publicdocs_harvest/send/` with its batch limits and a `send_batch` method.
 
+## Document families and coverage
+
+Each publisher names its document types differently (World Bank "Country Partnership Framework", IMF "Article IV", UNDP "National Human Development Report"). [`docs/doc-families.csv`](docs/doc-families.csv) is the crosswalk from those names to cross-source **families** ("macro-economic-assessment", "poverty-social", ...), so a consumer can ask "does this country have a recent report of this kind from *some* source?".
+
+**The crosswalk is a draft for domain experts to edit.** It is a plain CSV (`source, publisher_doc_type, family, notes`); rename or split families and move rows freely, no code change needed. Types that are not listed become family `unmapped` (never dropped). Bundle manifests tag every entry `family:<name>` from this file; set `PUBLICDOCS_FAMILIES=/path/to/edited.csv` to build manifests with your copy.
+
+Two commands answer the coverage question:
+
+```bash
+# Availability baseline: what the publishers themselves list per country since 2021 (WDS facet counts, one
+# Crossref scan, the NHDR listing). No downloads; live calls at polite rates; resumable. The result is
+# committed as docs/baseline.json, so you rarely need to rerun it.
+uv run publicdocs-baseline --out docs/baseline.json --since 2021-01-01
+
+# Coverage per family: countries harvested vs. available, the gap cascade (missing from the first source ->
+# covered by the next -> ... -> nothing), and a country x family CSV for spreadsheets.
+uv run publicdocs-coverage --data /opt/data/fand-pilot --families docs/doc-families.csv \
+    --baseline docs/baseline.json --csv coverage.csv
+```
+
+`--data` holds one folder per source (`worldbank/`, `imf/`, `undp_nhdr/`), each with its `meta.jsonl` and `files/`. Because the baseline stores counts by *publisher* document type, editing the crosswalk never needs a new baseline. Candidate sources not yet queried (OECD Economic Surveys, AfDB, ADB, IDB country documents) are listed in the baseline as "not checked".
+
 ## Consumers
 
 - **corpusminder** (OconEco): ingests bundles through `POST /api/corpus`.
