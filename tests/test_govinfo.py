@@ -44,6 +44,8 @@ def fake_http(monkeypatch, calls, fail_pdf=None):
         if "/collections/" in url:  # fixture page first, then an empty one (the fixture's nextPage)
             return FIXTURE.read_bytes() if "offsetMark=*" in url else b'{"packages": []}'
         pid = url.split("/packages/")[1].split("/")[0]
+        if url.endswith("/summary"):
+            return json.dumps({"packageId": pid, "docClass": "SRPT", "congress": "119", "title": f"T {pid}"}).encode()
         if pid in fail_pdf:
             raise fail_pdf[pid]
         return b"%PDF-1.4 " + pid.encode()
@@ -135,7 +137,7 @@ def test_send_dry_run_loads_folder(tmp_path):
 
 def search_page(ids, mark):
     return json.dumps({"offsetMark": mark, "results": [
-        {"packageId": i, "granuleId": "g", "title": f"T {i}", "dateIssued": "2026-01-02", "docClass": "HRPT", "congress": "119"}
+        {"packageId": i, "granuleId": "g", "title": f"T {i}", "dateIssued": "2026-01-02", "collectionCode": "CRPT", "lastModified": "2026-01-03T00:00:00Z"}
         for i in ids]}).encode()
 
 
@@ -165,3 +167,22 @@ def test_fetch_query_paginates_and_stops_at_limit(tmp_path, monkeypatch):
     ids = [json.loads(l)["id"] for l in (tmp_path / "meta.jsonl").read_text().splitlines()]
     assert ids == ["CRPT-1", "CRPT-2", "CRPT-3"]
     assert not any("/collections/" in u for u, _ in calls)
+    recs = [json.loads(l) for l in (tmp_path / "meta.jsonl").read_text().splitlines()]
+    assert all(r["docty"] == "SRPT" and r["congress"] == "119" for r in recs)
+    assert all(r["date"] == "2026-01-02" for r in recs)
+    assert [u for u, _ in calls if u.endswith("/summary")] == [f"https://api.govinfo.gov/packages/{i}/summary" for i in ids]
+
+
+def test_search_uses_single_attempt(monkeypatch):
+    seen = {}
+    def post(url, data, headers, timeout=300, retries=3):
+        seen["retries"] = retries
+        raise HttpError(429, "over quota", url)
+    monkeypatch.setattr(govinfo, "post", post)
+    try:
+        govinfo.api_search({}, "K")
+    except govinfo.RateLimited:
+        pass
+    else:
+        raise AssertionError("expected RateLimited")
+    assert seen["retries"] == 1

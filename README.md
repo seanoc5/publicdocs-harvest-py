@@ -46,6 +46,10 @@ uv run publicdocs-govinfo fetch --out ./data/govinfo-gao --collection GAOREPORTS
 uv run publicdocs-govinfo fetch --out ./data/govinfo-bolivia --query "Bolivia" --limit 20  # only reports matching a query (Search Service)
 ```
 
+`--since` (default 2023-01-01) means "modified since" for the collection listing but "published on or after that
+day" with `--query`. With `--query`, each package costs one extra API request (its summary, for document class and
+Congress), which matters under DEMO_KEY.
+
 ### Simple search discovery (Brave)
 
 ```bash

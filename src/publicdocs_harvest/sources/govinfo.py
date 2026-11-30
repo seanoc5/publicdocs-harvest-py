@@ -8,7 +8,9 @@ First version: one collection at a time, ``CRPT`` (congressional committee repor
           Resumable: packages already in meta.jsonl with a file on disk are skipped.
 
 With --query the official Search Service (``POST /search``) picks the packages, within the collection and
---since date, paged by offset mark; each is then downloaded exactly as in the listing path.
+--since date, paged by offset mark; each is then downloaded as in the listing path, plus one request to
+``/packages/<id>/summary`` for the docClass and congress that search results do not carry.
+Note --since differs: "modified since" for the listing, "published on or after" with --query.
 
 API key: GOVINFO_API_KEY (free from https://api.data.gov/signup/); without it DEMO_KEY is used, which
 api.data.gov limits to about 10 requests per hour, so expect to stop early (the run is resumable). The
@@ -90,10 +92,15 @@ def parse_search(page: dict) -> tuple[list[dict], str | None]:
 
 
 def api_search(body: dict, key: str, timeout: int = 60) -> dict:
-    """Search Service call (retrying POST); 429 raises RateLimited like api_get."""
+    """Search Service call; 429 raises RateLimited, as in api_get.
+
+    ``retries=1`` (one attempt): http.post would otherwise retry 429 with waits of up to 120 s, stalling a run
+    whose DEMO_KEY quota is used up, whereas api_get stops at once.
+    """
     try:
         raw = post(f"{API}/search", json.dumps(body).encode(),
-                   {"X-Api-Key": key, "Content-Type": "application/json", "Accept": "application/json"}, timeout=timeout)
+                   {"X-Api-Key": key, "Content-Type": "application/json", "Accept": "application/json"},
+                   timeout=timeout, retries=1)
     except HttpError as e:
         if e.status == 429:
             raise RateLimited("rate limited (HTTP 429) at /search") from None
@@ -119,6 +126,27 @@ def package_pages(args: argparse.Namespace, key: str):
         if not pkgs or nxt == mark:
             return
         mark = nxt
+
+
+def fill_from_summary(pkg: dict, key: str) -> dict:
+    """Search results lack docClass and congress; take them (and any other missing field) from the package summary.
+
+    Packages from the collection listing already carry them, so no request is made then. A failed summary
+    (other than a 429, which propagates) leaves the package as it was: the record is saved with empty fields.
+    """
+    wanted = ("docClass", "congress", "title", "dateIssued")
+    if all(pkg.get(k) for k in wanted[:2]):
+        return pkg
+    try:
+        summary = json.loads(api_get(f"{API}/packages/{pkg['packageId']}/summary", key, 60))
+    except RateLimited:
+        raise
+    except (RuntimeError, ValueError) as e:
+        print(f"warning: no summary for {pkg['packageId']}: {e}", file=sys.stderr)
+        return pkg
+    if not isinstance(summary, dict):
+        return pkg
+    return {**{k: summary[k] for k in wanted if summary.get(k)}, **{k: v for k, v in pkg.items() if v}}
 
 
 def parse_page(page: dict) -> tuple[list[dict], str | None]:
@@ -186,6 +214,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                     if not body.startswith(b"%PDF"):
                         print(f"skip {pid}: not a PDF ({len(body)} bytes)", file=sys.stderr)
                         continue
+                    pkg = fill_from_summary(pkg, key)
+                    time.sleep(args.delay)
                     rel = f"files/govinfo-{pid}-{slug(pkg.get('title') or '')}.pdf"
                     (out / rel).write_bytes(body)
                     rec = record_for(pkg, args.collection, rel, body)
@@ -227,7 +257,7 @@ def main() -> int:
     f.add_argument("--limit", type=int, default=50, help="new documents to download this run")
     f.add_argument("--collection", default=DEFAULT_COLLECTION, help="GovInfo collection code, e.g. CRPT, GAOREPORTS")
     f.add_argument("--query", help="only packages matching this GovInfo Search Service query (e.g. Bolivia)")
-    f.add_argument("--since", default=DEFAULT_SINCE, help="packages modified since, ISO UTC like 2023-01-01T00:00:00Z")
+    f.add_argument("--since", default=DEFAULT_SINCE, help="ISO UTC date like 2023-01-01T00:00:00Z: packages MODIFIED since then; with --query, PUBLISHED on or after that day (only the date part is used)")
     f.add_argument("--page-size", type=int, default=20)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
     args = p.parse_args()
