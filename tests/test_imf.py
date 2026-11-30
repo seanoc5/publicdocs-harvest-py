@@ -132,3 +132,40 @@ def test_full_title_joins_crossref_title_and_subtitle():
     assert imf.full_title({"title": ["Bolivia: 2021 Article IV Consultation"]}) == "Bolivia: 2021 Article IV Consultation"
     assert imf.full_title({"title": ["Kenya"]}) == "Kenya"
     assert imf.full_title({}) == ""
+
+
+def test_doc_type_of_work_uses_subtitle():
+    assert imf.doc_type_of_work({"title": ["Bolivia"], "subtitle": ["2025 Article IV Consultation-Press Release"]}) == "Article IV"
+    assert imf.doc_type_of_work({"title": ["Brazil"], "subtitle": ["Selected Issues"]}) == "Selected Issues"
+    assert imf.doc_type_of_work({"title": ["Bolivia"]}) == "Country Report"
+
+
+def test_retype_rewrites_meta_only(monkeypatch, tmp_path):
+    works = {
+        "10.5089/a": {"title": ["Bolivia"], "subtitle": ["2025 Article IV Consultation"]},
+        "10.5089/b": {"title": ["Peru"]},
+    }
+    recs = [{"id": d, "docty": "Country Report", "title": works[d]["title"][0], "sha256": "x"} for d in works]
+    recs.append({"id": "10.5089/c", "docty": "Country Report", "title": "Chile", "sha256": "y"})
+    meta = tmp_path / "meta.jsonl"
+    meta.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (tmp_path / "files").mkdir()
+    (tmp_path / "files" / "f.pdf").write_bytes(b"%PDF")
+
+    def fake_get(url, *a, **kw):
+        doi = url[len(imf.API) + 1:]
+        if doi not in works:
+            raise RuntimeError("HTTP 404")
+        return json.dumps({"message": works[doi]}).encode()
+
+    monkeypatch.setattr(imf, "http_get", fake_get)
+    monkeypatch.setattr(imf.time, "sleep", lambda s: None)
+    args = argparse.Namespace(out=str(tmp_path), delay=0, dry_run=True)
+    assert imf.cmd_retype(args) == 0
+    assert json.loads(meta.read_text().splitlines()[0])["docty"] == "Country Report"  # dry run
+    args.dry_run = False
+    assert imf.cmd_retype(args) == 0
+    out = [json.loads(l) for l in meta.read_text().splitlines()]
+    assert [r["docty"] for r in out] == ["Article IV", "Country Report", "Country Report"]  # failed lookup keeps record
+    assert out[0]["sha256"] == "x" and not list(tmp_path.glob("*.tmp"))
+    assert (tmp_path / "files" / "f.pdf").read_bytes() == b"%PDF"
