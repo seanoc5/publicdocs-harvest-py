@@ -22,6 +22,9 @@ def test_manifest_entry_tags_and_title():
     assert "source:worldbank" in entry["tags"]
     assert "year:2024" in entry["tags"]
     assert "country:Kenya" in entry["tags"]
+    # World Bank supplies docty itself: publisher-type only, no harvester-type, no plain docty
+    assert "publisher-type:Policy Note" in entry["tags"]
+    assert not [t for t in entry["tags"] if t.startswith(("docty:", "harvester-type:", "type-method:"))]
 
 
 def test_get_404_not_retried(fake_server, monkeypatch):

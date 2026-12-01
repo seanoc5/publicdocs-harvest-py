@@ -122,6 +122,9 @@ def test_issued_date_and_manifest_entry():
     e = imf.manifest_entry(rec, "f.pdf")
     assert "id:imf:10.5089/x.002" in e["tags"] and "year:2025" in e["tags"] and "report-no:CR/25/116" in e["tags"]
     assert "iso3:BOL" in e["tags"]
+    # IMF type is inferred from Crossref titles: harvester-type + method, never publisher-type or docty
+    assert "harvester-type:Country Report" in e["tags"] and "type-method:imf-title-v1" in e["tags"]
+    assert not [t for t in e["tags"] if t.startswith(("docty:", "publisher-type:"))]
 
 
 def test_full_title_joins_crossref_title_and_subtitle():

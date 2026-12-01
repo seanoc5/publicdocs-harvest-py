@@ -33,6 +33,7 @@ import sys
 import time
 from pathlib import Path
 
+from ..families import publisher_type_tags
 from ..http import HttpError, get, post
 from ..meta import read_meta
 from .brave import Robots
@@ -243,8 +244,7 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
     tags = ["source:govinfo", f"id:govinfo:{rec['id']}", f"govinfo-id:{rec['id']}"]
     if rec.get("collection"):
         tags.append(f"collection:{rec['collection']}")
-    if rec.get("docty"):
-        tags.append(f"docty:{rec['docty']}")
+    tags.extend(publisher_type_tags(rec.get("docty")))  # GovInfo's own ``docClass``
     if rec.get("date"):
         tags.append(f"year:{rec['date'][:4]}")
     if rec.get("url"):

@@ -53,6 +53,9 @@ def test_manifest_entry_tags():
     assert e["title"] == "A T"
     for tag in ("source:undp_nhdr", "id:undp_nhdr:slug", "iso3:IRQ", "year:2025", "country:IRQ"):
         assert tag in e["tags"]
+    # UNDP supplies no type field; the harvester assigns it
+    assert "harvester-type:National Human Development Report" in e["tags"] and "type-method:undp-nhdr-fixed-v1" in e["tags"]
+    assert not [t for t in e["tags"] if t.startswith(("docty:", "publisher-type:"))]
     assert get_source("undp_nhdr") is u
 
 

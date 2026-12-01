@@ -33,7 +33,7 @@ import urllib.parse
 from pathlib import Path
 
 from ..countries import iso3_tags, name_for_iso3
-from ..families import family_tag
+from ..families import family_tag, publisher_type_tags
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -329,8 +329,7 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
         tags.append(f"topic:{rec['topic']}")
     if rec.get("lang"):
         tags.append(f"lang:{rec['lang']}")
-    if rec.get("docty"):
-        tags.append(f"docty:{rec['docty']}")
+    tags.extend(publisher_type_tags(rec.get("docty")))  # WDS ``docty`` is the World Bank's own field
     tags.append(family_tag("worldbank", rec.get("docty")))
     if rec.get("country"):
         tags.append(f"country:{rec['country']}")
