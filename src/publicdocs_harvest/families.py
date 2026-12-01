@@ -64,3 +64,13 @@ def default() -> Crosswalk:
 
 def family_tag(source: str, doc_type: str | None) -> str:
     return f"family:{default().family(source, doc_type)}"
+
+
+def publisher_type_tags(doc_type: str | None) -> list[str]:
+    """Tag for a document type the publisher itself supplies, verbatim (never for a type we inferred)."""
+    return [f"publisher-type:{doc_type}"] if doc_type else []
+
+
+def harvester_type_tags(doc_type: str | None, method: str) -> list[str]:
+    """Tags for a document type the harvester inferred: the value plus the id of the method that produced it."""
+    return [f"harvester-type:{doc_type}", f"type-method:{method}"] if doc_type else []

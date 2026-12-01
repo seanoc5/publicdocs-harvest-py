@@ -34,7 +34,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..countries import countries_in_text, iso3_codes
-from ..families import family_tag
+from ..families import family_tag, harvester_type_tags
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -44,6 +44,7 @@ LISTING = SITE + "/reports-and-publications"
 NATIONAL_REPORTS = "7"  # the "National Reports" type facet
 MIN_DELAY = 2.0  # seconds between requests to the host
 DOCTY = "National Human Development Report"
+TYPE_METHOD = "undp-nhdr-fixed-v1"  # every harvested record is an NHDR by construction of the crawl
 PAGE_SIZE = 8  # items per listing page; a shorter page is the last one
 MAX_LISTING_PAGES = 5
 
@@ -290,8 +291,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
 
 def manifest_entry(rec: dict, zip_path: str) -> dict:
-    tags = ["source:undp_nhdr", f"id:undp_nhdr:{rec['id']}", f"docty:{rec.get('docty') or DOCTY}",
-            family_tag("undp_nhdr", rec.get("docty") or DOCTY)]
+    tags = ["source:undp_nhdr", f"id:undp_nhdr:{rec['id']}", family_tag("undp_nhdr", rec.get("docty") or DOCTY)]
+    tags += harvester_type_tags(rec.get("docty") or DOCTY, TYPE_METHOD)  # UNDP supplies no type field; we assign it
     if rec.get("country"):  # an ISO3 code
         tags += [f"country:{rec['country']}", f"iso3:{rec['country']}"]
     if rec.get("date"):

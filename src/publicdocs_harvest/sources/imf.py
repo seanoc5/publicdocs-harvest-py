@@ -30,7 +30,7 @@ import urllib.parse
 from pathlib import Path
 
 from ..countries import iso3_tags, name_for_iso3
-from ..families import family_tag
+from ..families import family_tag, harvester_type_tags
 from ..http import get as http_get
 from ..meta import read_meta
 from ..robots import Robots
@@ -73,6 +73,9 @@ def full_title(item: dict) -> str:
     title = ((item.get("title") or [""])[0]).strip()
     sub = ((item.get("subtitle") or [""])[0]).strip()
     return f"{title}: {sub}" if title and sub else title or sub
+
+
+TYPE_METHOD = "imf-title-v1"  # doc_type(): keyword match on the Crossref title/subtitle; fallback "Country Report"
 
 
 def doc_type(title: str) -> str:
@@ -282,8 +285,7 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
     tags = ["source:imf", f"id:imf:{rec['id']}", f"doi:{rec['id']}"]
     if rec.get("repnb"):
         tags.append(f"report-no:{rec['repnb']}")
-    if rec.get("docty"):
-        tags.append(f"docty:{rec['docty']}")
+    tags.extend(harvester_type_tags(rec.get("docty"), TYPE_METHOD))  # inferred from Crossref titles, not IMF metadata
     tags.append(family_tag("imf", rec.get("docty")))
     if rec.get("country"):
         tags.append(f"country:{rec['country']}")

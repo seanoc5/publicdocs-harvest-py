@@ -31,7 +31,7 @@ def test_manifest_entry_tags():
     assert rec["id"] == "CRPT-119hrpt879"
     assert entry["path"] == "x.pdf" and entry["provenance"] == "third-party"
     assert entry["tags"] == [
-        "source:govinfo", "id:govinfo:CRPT-119hrpt879", "govinfo-id:CRPT-119hrpt879", "collection:CRPT", "docty:HRPT", "year:2026",
+        "source:govinfo", "id:govinfo:CRPT-119hrpt879", "govinfo-id:CRPT-119hrpt879", "collection:CRPT", "publisher-type:HRPT", "year:2026",
         "url:https://www.govinfo.gov/app/details/CRPT-119hrpt879",
     ]
 
