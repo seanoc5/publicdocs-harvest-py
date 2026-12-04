@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cminder": {
+      "type": "http",
+      "url": "${CM_AGENT_URL}/mcp",
+      "headers": { "Authorization": "Bearer ${CM_AGENT_API_KEY}" }
+    }
+  }
+}
