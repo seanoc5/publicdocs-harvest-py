@@ -128,7 +128,7 @@ uv run publicdocs-coverage --data /opt/data/fand-pilot --families docs/doc-famil
     --baseline docs/baseline.json --csv coverage.csv
 ```
 
-`--data` holds one folder per source (`worldbank/`, `imf/`, `undp_nhdr/`), each with its `meta.jsonl` and `files/`. Because the baseline stores counts by *publisher* document type, editing the crosswalk never needs a new baseline. Candidate sources not yet queried (OECD Economic Surveys, AfDB, ADB, IDB country documents) are listed in the baseline as "not checked".
+`--data` holds one folder per source (`worldbank/`, `imf/`, `undp_nhdr/`), each with its `meta.jsonl` and `files/`. Because the baseline stores counts by *publisher* document type, editing the crosswalk never needs a new baseline. Candidate sources not yet queried (AfDB, ADB, IDB country documents) are listed in the baseline as "not checked".
 
 ## Consumers
 

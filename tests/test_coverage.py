@@ -76,9 +76,9 @@ def test_cli_report_and_csv(tmp_path, capsys):
     rc = coverage.main(["--data", str(data), "--families", str(fam_csv), "--baseline", str(bpath), "--csv", str(out_csv)])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "poverty-social\n  harvested: 2 of 4 countries (worldbank 1, imf 0, undp_nhdr 1)" in out
-    assert "available: 3 of 4 countries (worldbank 2, imf 0, undp_nhdr 1)" in out
-    assert "worldbank covers 2 -> missing from worldbank: 2 -> imf covers 0 -> undp_nhdr covers 1 -> nothing: 1" in out
+    assert "poverty-social\n  harvested: 2 of 4 countries (worldbank 1, imf 0, undp_nhdr 1, oecd_surveys 0)" in out
+    assert "available: 3 of 4 countries (worldbank 2, imf 0, undp_nhdr 1, oecd_surveys 0)" in out
+    assert "worldbank covers 2 -> missing from worldbank: 2 -> imf covers 0 -> undp_nhdr covers 1 -> oecd_surveys covers 0 -> nothing: 1" in out
     assert "macro\n  harvested: 0 of 4" in out
     assert "oecd_surveys: not checked (no query written)" in out
     rows = list(csv.DictReader(out_csv.open()))
