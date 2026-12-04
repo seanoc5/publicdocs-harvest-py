@@ -1,0 +1,16 @@
+{"status": "ok", "message-type": "work-list", "message": {"total-results": 7, "next-cursor": "AoJ-fixture", "items": [
+ {"DOI": "10.1787/08af497f-en", "title": ["OECD Economic Surveys: Bulgaria 2026"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2026, 2, 10]]}, "resource": {"primary": {"URL": "https://www.oecd.org/en/publications/oecd-economic-surveys-bulgaria-2026_08af497f-en.html"}}},
+ {"DOI": "10.1787/5ca812a4-en", "title": ["OECD Economic Surveys: Bulgaria 2023"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2023, 3, 1]]}, "resource": {"primary": {"URL": "https://www.oecd.org/en/publications/oecd-economic-surveys-bulgaria-2023_5ca812a4-en.html"}}},
+ {"DOI": "10.1787/aaaa0001-en", "title": ["OECD Economic Surveys: Korea 2024"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2024, 12]]}, "resource": {"primary": {"URL": "https://www.oecd.org/en/publications/oecd-economic-surveys-korea-2024_aaaa0001-en.html"}}},
+ {"DOI": "10.1787/aaaa0002-en", "title": ["OECD Economic Surveys: European Union and Euro Area 2023"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2023, 9, 5]]}, "resource": {"primary": {"URL": "https://www.oecd.org/en/publications/x_aaaa0002-en.html"}}},
+ {"DOI": "10.1787/aaaa0003-en", "title": ["Estudios Económicos de la OCDE: Perú 2025"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2025, 6, 1]]}, "resource": {"primary": {"URL": "https://www.oecd.org/es/publications/x_aaaa0003-es.html"}}},
+ {"DOI": "10.1787/aaaa0004-en", "title": ["OECD Public Governance Reviews: Colombia 2024"], "container-title": ["OECD Public Governance Reviews"],
+  "issued": {"date-parts": [[2024, 5, 1]]}, "resource": {"primary": {"URL": "https://www.oecd.org/en/publications/x_aaaa0004-en.html"}}},
+ {"DOI": "10.9999/other-1", "title": ["OECD Economic Surveys: Chile 2022"], "container-title": ["OECD Economic Surveys"],
+  "issued": {"date-parts": [[2022]]}, "resource": {"primary": {"URL": "https://example.org/chile"}}}
+]}}

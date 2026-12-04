@@ -1,0 +1,4 @@
+{"best_oa_location": {"is_oa": true, "landing_page_url": "https://doi.org/10.1787/08af497f-en", "pdf_url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2026/02/oecd-economic-surveys-bulgaria-2026_4dccf790/08af497f-en.pdf"},
+ "locations": [{"is_oa": true, "pdf_url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2026/02/oecd-economic-surveys-bulgaria-2026_4dccf790/08af497f-en.pdf"},
+               {"is_oa": false, "pdf_url": null},
+               {"is_oa": true, "pdf_url": "javascript:alert(1)"}]}

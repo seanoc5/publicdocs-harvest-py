@@ -20,6 +20,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | World Bank Documents & Reports | `sources/worldbank.py` | official API (no key) | working |
 | IMF country reports (Article IV, staff reports, selected issues) | `sources/imf.py` | Crossref API (no key) for DOIs and metadata; imf.org page found via Brave Search (`BRAVE_API_KEY`), PDF from that page (eLibrary blocks crawlers, see #25) | new, needs a real-host run |
 | UNDP National Human Development Reports | `sources/undp_nhdr.py` | HTML listing on hdr.undp.org (no API); ~25 of 217 countries have one since 2021 | working, low coverage (see issue #34) |
+| OECD Economic Surveys (one country survey per edition) | `sources/oecd_surveys.py` | Crossref API (no key) for DOIs and metadata; PDF URL from OpenAlex, else the oecd.org landing page. **Blocked for PDFs**: OECD's robots.txt disallows `/content/dam/oecd/` and the landing pages sit behind a Cloudflare challenge (see #44). 55 of 217 countries have a survey since 2021 | metadata discovery works; no PDF downloads |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
@@ -43,6 +44,9 @@ uv run publicdocs-worldbank fetch  --out ./data/worldbank --countries BOL,SUR --
 # UNDP National Human Development Reports (HTML listing, 2 s between requests; --limit applies per country)
 uv run publicdocs-undp-nhdr fetch  --out ./data/undp_nhdr --countries IRQ,BWA,ZAF --since 2021-01-01 --limit 1
 uv run publicdocs-undp-nhdr bundle --out ./data/undp_nhdr
+# OECD Economic Surveys (Crossref discovery; every oecd.org fetch is robots-checked, 2 s apart; --limit applies per country)
+uv run publicdocs-oecd-surveys fetch  --out ./data/oecd_surveys --countries COL,AUS,BGR --since 2021-01-01 --limit 1
+uv run publicdocs-oecd-surveys bundle --out ./data/oecd_surveys
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
