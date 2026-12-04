@@ -135,7 +135,7 @@ def test_fetch_takes_landing_page_pdf_when_openalex_url_is_robots_disallowed_the
     assert r["source_url"] == "https://www.oecd.org/en/publications/reports/bulgaria-2023.pdf"
     assert r["url"].endswith("bulgaria-2026_08af497f-en.html")
     assert (tmp_path / r["path"]).read_bytes() == PDF
-    assert not any("/content/dam/oecd/" in u and u.endswith(".pdf") for u in asked)  # never requested
+    assert not any("/content/dam/oecd/" in u for u in asked)  # what robots.txt forbids is never requested
     # second run: --limit counts NEW documents, so Bulgaria moves on to its older survey and Korea is done
     assert run_fetch(tmp_path, "--countries", "BGR,KOR", "--since", "2021-01-01", "--limit", "1") == 0
     ids = [json.loads(line)["id"] for line in (tmp_path / "meta.jsonl").read_text().splitlines()]
