@@ -15,13 +15,14 @@ def fx(name: str) -> str:
 
 
 def test_hosts_table_is_consistent():
-    assert len(u.HOSTS) == 36
+    assert len(u.HOSTS) == 118
+    assert len({h for h, _ in u.HOSTS.values()}) == 118  # no host listed twice
     assert set(u.TERMS) == {"en", "es", "fr"}
     for iso3, (host, lang) in u.HOSTS.items():
         assert iso3 in countries.ISO3_TO_NAME
         assert host.endswith(".un.org") and lang in u.TERMS
-    assert {c for c, (_, lang) in u.HOSTS.items() if lang == "es"} == {"BOL", "COL", "PER", "ECU", "GTM", "HND", "PRY"}
-    assert {c for c, (_, lang) in u.HOSTS.items() if lang == "fr"} == {"SEN", "MLI", "MDG", "CMR", "BFA", "NER", "HTI", "MAR"}
+    assert {"BOL", "COL", "PER", "ECU", "GTM", "HND", "PRY", "MEX", "ARG"} <= {c for c, (_, lang) in u.HOSTS.items() if lang == "es"}
+    assert {"SEN", "MLI", "MDG", "CMR", "BFA", "NER", "HTI", "MAR", "CIV", "COD"} <= {c for c, (_, lang) in u.HOSTS.items() if lang == "fr"}
 
 
 def test_parse_date_in_all_three_languages():
@@ -206,3 +207,12 @@ def test_fetch_since_filters_and_non_pdf_is_skipped(offline, tmp_path, monkeypat
     args = u.build_parser().parse_args(["fetch", "--out", str(tmp_path), "--countries", "RWA", "--since", "2025-01-01"])
     u.cmd_fetch(args)
     assert "not a PDF" in capsys.readouterr().err and not (tmp_path / "meta.jsonl").read_text()
+
+
+def test_scan_counts_countries_without_opening_detail_pages(offline, capsys):
+    args = u.build_parser().parse_args(["scan", "--countries", "RWA,GTM,ZZZ", "--since", "2021-01-01", "--workers", "2"])
+    assert u.cmd_scan(args) == 0
+    out = capsys.readouterr().out
+    assert "RWA\trwanda.un.org\t" in out and "GTM\tguatemala.un.org\t" in out
+    assert "scanned 2 countries: 2 with at least one framework or analysis" in out
+    assert not any("/download/" in url or "/en/2" in url for url in offline)  # listing requests only
