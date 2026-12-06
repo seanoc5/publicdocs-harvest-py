@@ -2,9 +2,9 @@
 # First pass by the tool authors, NOT expert-reviewed: domain experts own these definitions, so edit freely
 # (rename families, split them, move rows). Lines starting with # are ignored. Anything not listed here is
 # tagged and counted as family "unmapped", never dropped.
-# source: worldbank | imf | undp_nhdr | oecd_surveys (the source module name). For worldbank, publisher_doc_type is the WDS
+# source: worldbank | imf | undp_nhdr | oecd_surveys | un_country_teams (the source module name). For worldbank, publisher_doc_type is the WDS
 # docty value; for imf it is the type the harvester derives from the title (Article IV / Selected Issues /
-# Country Report = any other IMF staff country report); for undp_nhdr it is the report type; for oecd_surveys it is the fixed type "Economic Survey".
+# Country Report = any other IMF staff country report); for undp_nhdr it is the report type; for oecd_surveys it is the fixed type "Economic Survey"; for un_country_teams it is the type the harvester derives from the title (UN Sustainable Development Cooperation Framework | Common Country Analysis).
 source,publisher_doc_type,family,notes
 worldbank,Country Partnership Framework,country-strategy,
 worldbank,Systematic Country Diagnostic,country-strategy,
@@ -27,6 +27,8 @@ worldbank,Country Gender Assessment (CGA),poverty-social,
 worldbank,Human Capital Review,poverty-social,
 undp_nhdr,National Human Development Report,poverty-social,
 oecd_surveys,Economic Survey,macro-economic-assessment,OECD Economic Surveys: one country survey per edition
+un_country_teams,UN Sustainable Development Cooperation Framework,country-strategy,the UN country team's multi-year framework with the government (successor of the UNDAF)
+un_country_teams,Common Country Analysis,country-strategy,the UN country team's analysis that underlies the framework; arguably its own diagnostic family beside the World Bank's Systematic Country Diagnostic
 worldbank,Country Climate and Development Report,climate-development,
 worldbank,Policy Note,sector-policy-note,
 worldbank,Brief,sector-policy-note,often a short thematic or country brief

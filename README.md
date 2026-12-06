@@ -21,6 +21,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | IMF country reports (Article IV, staff reports, selected issues) | `sources/imf.py` | Crossref API (no key) for DOIs and metadata; imf.org page found via Brave Search (`BRAVE_API_KEY`), PDF from that page (eLibrary blocks crawlers, see #25) | new, needs a real-host run |
 | UNDP National Human Development Reports | `sources/undp_nhdr.py` | HTML listing on hdr.undp.org (no API); ~25 of 217 countries have one since 2021 | working, low coverage (see issue #34) |
 | OECD Economic Surveys (one country survey per edition) | `sources/oecd_surveys.py` | Crossref API (no key) for DOIs and metadata; PDF URL from OpenAlex, else the oecd.org landing page. **Blocked for PDFs**: OECD's robots.txt disallows `/content/dam/oecd/` and the landing pages sit behind a Cloudflare challenge (see #44). 55 of 217 countries have a survey since 2021 | metadata discovery works; no PDF downloads |
+| UN country teams: Cooperation Frameworks (UNSDCF) and Common Country Analyses | `sources/un_country_teams.py` | HTML publications search on each `<country>.un.org` site (Drupal, no API); a committed ISO3 to host table of 36 sampled sites; id `un_country_teams:<host>:<nid>`; 5 s between requests per host; a live run found a framework or analysis since 2021 for 25 of the 36 sites; the ~90-of-217 reach in #50 is an extrapolation | new |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
@@ -47,6 +48,9 @@ uv run publicdocs-undp-nhdr bundle --out ./data/undp_nhdr
 # OECD Economic Surveys (Crossref discovery; every oecd.org fetch is robots-checked, 2 s apart; --limit applies per country)
 uv run publicdocs-oecd-surveys fetch  --out ./data/oecd_surveys --countries COL,AUS,BGR --since 2021-01-01 --limit 1
 uv run publicdocs-oecd-surveys bundle --out ./data/oecd_surveys
+# UN country teams (HTML search per <country>.un.org; robots-checked, 5 s apart per host; --limit applies per country)
+uv run publicdocs-un-country-teams fetch  --out ./data/un_country_teams --countries KEN,GTM,SEN --since 2021-01-01 --limit 2
+uv run publicdocs-un-country-teams bundle --out ./data/un_country_teams
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
