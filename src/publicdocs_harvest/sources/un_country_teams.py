@@ -13,7 +13,13 @@ The search is not relevance-ranked (page 0 is simply the newest items), so each 
 pages 0-2 and every card is classified by its title: frameworks and country analyses are kept;
 evaluations, progress/annual reports, guides, summaries and annexes are rejected.
 
-Two subcommands:
+Three subcommands:
+
+  scan    listing-only coverage check: per country (ISO3), search and classify as fetch does, but open no
+          detail page and download nothing; prints, per country, the frameworks and analyses inside
+          --since/--until and a summary of how many countries have at least one. Hosts are scanned in
+          parallel (--workers, default 4); requests to any one host stay 5 s apart, but the sites share a
+          firewall that bans an IP by its total rate (seen at 18 workers), so keep --workers low.
 
   fetch   per country (ISO3): search, classify by title, keep hits inside --since/--until (newest
           first), open each detail page for its /download/<fid>/<nid> link and download the PDF
@@ -25,6 +31,7 @@ Two subcommands:
           files plus a manifest.jsonl (see docs/manifest.md).
 
 Run with uv (stdlib only):
+  uv run publicdocs-un-country-teams scan   --since 2021-01-01
   uv run publicdocs-un-country-teams fetch  --out ./data/un_country_teams --countries KEN,GTM,SEN --since 2021-01-01 --limit 2
   uv run publicdocs-un-country-teams bundle --out ./data/un_country_teams
 """
@@ -55,21 +62,56 @@ TYPE_METHOD = "un-country-teams-title-v1"  # type = title classification (see cl
 FRAMEWORK = "UN Sustainable Development Cooperation Framework"
 CCA = "Common Country Analysis"
 
-# ISO3 -> (host, listing language). The 36 sites sampled in issue #50; all answered, none had a bot wall.
+# ISO3 -> (host, listing language). The 36 sites sampled in issue #50 plus 82 more found in issue #54;
+# each answered one listing request with cards, none had a bot wall. Probed but left out: 403 (brasil,
+# equatorialguinea, guineabissau, caboverde; they came last in the probe, when our IP was probably being
+# banned by the shared UN firewall, so re-check them from a clean IP; never worked around), 404 on the en/es/fr listings (angola,
+# mozambique: probably Portuguese-only, no pt search terms yet) and no answer (fiji and other Pacific, kosovo,
+# qatar, oman, nicaragua, centrafrique, saotome).
 HOSTS: dict[str, tuple[str, str]] = {
-    "KEN": ("kenya.un.org", "en"), "ETH": ("ethiopia.un.org", "en"), "TZA": ("tanzania.un.org", "en"),
-    "UGA": ("uganda.un.org", "en"), "RWA": ("rwanda.un.org", "en"), "NGA": ("nigeria.un.org", "en"),
-    "GHA": ("ghana.un.org", "en"), "ZMB": ("zambia.un.org", "en"), "BGD": ("bangladesh.un.org", "en"),
-    "NPL": ("nepal.un.org", "en"), "KHM": ("cambodia.un.org", "en"), "VNM": ("vietnam.un.org", "en"),
-    "IDN": ("indonesia.un.org", "en"), "PHL": ("philippines.un.org", "en"), "PAK": ("pakistan.un.org", "en"),
-    "KGZ": ("kyrgyzstan.un.org", "en"), "GEO": ("georgia.un.org", "en"), "MDA": ("moldova.un.org", "en"),
-    "ALB": ("albania.un.org", "en"), "JOR": ("jordan.un.org", "en"), "EGY": ("egypt.un.org", "en"),
-    "BOL": ("bolivia.un.org", "es"), "COL": ("colombia.un.org", "es"), "PER": ("peru.un.org", "es"),
-    "ECU": ("ecuador.un.org", "es"), "GTM": ("guatemala.un.org", "es"), "HND": ("honduras.un.org", "es"),
-    "PRY": ("paraguay.un.org", "es"),
-    "SEN": ("senegal.un.org", "fr"), "MLI": ("mali.un.org", "fr"), "MDG": ("madagascar.un.org", "fr"),
-    "CMR": ("cameroon.un.org", "fr"), "BFA": ("burkinafaso.un.org", "fr"), "NER": ("niger.un.org", "fr"),
-    "HTI": ("haiti.un.org", "fr"), "MAR": ("morocco.un.org", "fr"),
+    "ALB": ("albania.un.org", "en"), "BGD": ("bangladesh.un.org", "en"), "EGY": ("egypt.un.org", "en"),
+    "ETH": ("ethiopia.un.org", "en"), "GEO": ("georgia.un.org", "en"), "GHA": ("ghana.un.org", "en"),
+    "IDN": ("indonesia.un.org", "en"), "JOR": ("jordan.un.org", "en"), "KEN": ("kenya.un.org", "en"),
+    "KGZ": ("kyrgyzstan.un.org", "en"), "KHM": ("cambodia.un.org", "en"), "MDA": ("moldova.un.org", "en"),
+    "NGA": ("nigeria.un.org", "en"), "NPL": ("nepal.un.org", "en"), "PAK": ("pakistan.un.org", "en"),
+    "PHL": ("philippines.un.org", "en"), "RWA": ("rwanda.un.org", "en"), "TZA": ("tanzania.un.org", "en"),
+    "UGA": ("uganda.un.org", "en"), "VNM": ("vietnam.un.org", "en"), "ZMB": ("zambia.un.org", "en"),
+    "AFG": ("afghanistan.un.org", "en"), "ARE": ("uae.un.org", "en"), "ARM": ("armenia.un.org", "en"),
+    "AZE": ("azerbaijan.un.org", "en"), "BHR": ("bahrain.un.org", "en"), "BIH": ("bih.un.org", "en"),
+    "BLR": ("belarus.un.org", "en"), "BLZ": ("belize.un.org", "en"), "BTN": ("bhutan.un.org", "en"),
+    "BWA": ("botswana.un.org", "en"), "CHN": ("china.un.org", "en"), "ERI": ("eritrea.un.org", "en"),
+    "GMB": ("gambia.un.org", "en"), "GUY": ("guyana.un.org", "en"), "IND": ("india.un.org", "en"),
+    "IRN": ("iran.un.org", "en"), "IRQ": ("iraq.un.org", "en"), "JAM": ("jamaica.un.org", "en"),
+    "KAZ": ("kazakhstan.un.org", "en"), "KWT": ("kuwait.un.org", "en"), "LAO": ("laopdr.un.org", "en"),
+    "LBN": ("lebanon.un.org", "en"), "LBR": ("liberia.un.org", "en"), "LBY": ("libya.un.org", "en"),
+    "LKA": ("srilanka.un.org", "en"), "LSO": ("lesotho.un.org", "en"), "MDV": ("maldives.un.org", "en"),
+    "MKD": ("northmacedonia.un.org", "en"), "MMR": ("myanmar.un.org", "en"),
+    "MNE": ("montenegro.un.org", "en"), "MNG": ("mongolia.un.org", "en"), "MUS": ("mauritius.un.org", "en"),
+    "MWI": ("malawi.un.org", "en"), "MYS": ("malaysia.un.org", "en"), "NAM": ("namibia.un.org", "en"),
+    "PNG": ("papuanewguinea.un.org", "en"), "PRK": ("dprk.un.org", "en"), "PSE": ("palestine.un.org", "en"),
+    "SAU": ("saudiarabia.un.org", "en"), "SDN": ("sudan.un.org", "en"), "SLE": ("sierraleone.un.org", "en"),
+    "SOM": ("somalia.un.org", "en"), "SRB": ("serbia.un.org", "en"), "SSD": ("southsudan.un.org", "en"),
+    "SUR": ("suriname.un.org", "en"), "SWZ": ("eswatini.un.org", "en"), "SYR": ("syria.un.org", "en"),
+    "THA": ("thailand.un.org", "en"), "TJK": ("tajikistan.un.org", "en"),
+    "TKM": ("turkmenistan.un.org", "en"), "TLS": ("timorleste.un.org", "en"),
+    "TUR": ("turkiye.un.org", "en"), "UKR": ("ukraine.un.org", "en"), "UZB": ("uzbekistan.un.org", "en"),
+    "WSM": ("samoa.un.org", "en"), "YEM": ("yemen.un.org", "en"), "ZAF": ("southafrica.un.org", "en"),
+    "ZWE": ("zimbabwe.un.org", "en"),
+    "BOL": ("bolivia.un.org", "es"), "COL": ("colombia.un.org", "es"), "ECU": ("ecuador.un.org", "es"),
+    "GTM": ("guatemala.un.org", "es"), "HND": ("honduras.un.org", "es"), "PER": ("peru.un.org", "es"),
+    "PRY": ("paraguay.un.org", "es"), "ARG": ("argentina.un.org", "es"), "CHL": ("chile.un.org", "es"),
+    "CRI": ("costarica.un.org", "es"), "CUB": ("cuba.un.org", "es"),
+    "DOM": ("dominicanrepublic.un.org", "es"), "MEX": ("mexico.un.org", "es"),
+    "PAN": ("panama.un.org", "es"), "SLV": ("elsalvador.un.org", "es"), "URY": ("uruguay.un.org", "es"),
+    "VEN": ("venezuela.un.org", "es"),
+    "BFA": ("burkinafaso.un.org", "fr"), "CMR": ("cameroon.un.org", "fr"), "HTI": ("haiti.un.org", "fr"),
+    "MAR": ("morocco.un.org", "fr"), "MDG": ("madagascar.un.org", "fr"), "MLI": ("mali.un.org", "fr"),
+    "NER": ("niger.un.org", "fr"), "SEN": ("senegal.un.org", "fr"), "BDI": ("burundi.un.org", "fr"),
+    "BEN": ("benin.un.org", "fr"), "CIV": ("cotedivoire.un.org", "fr"), "COD": ("drcongo.un.org", "fr"),
+    "COG": ("congo.un.org", "fr"), "COM": ("comoros.un.org", "fr"), "DJI": ("djibouti.un.org", "fr"),
+    "DZA": ("algeria.un.org", "fr"), "GAB": ("gabon.un.org", "fr"), "GIN": ("guinea.un.org", "fr"),
+    "MRT": ("mauritania.un.org", "fr"), "TCD": ("chad.un.org", "fr"), "TGO": ("togo.un.org", "fr"),
+    "TUN": ("tunisia.un.org", "fr"),
 }
 
 # Search terms per language (the site search is full-text, so one term per title family).
@@ -315,6 +357,32 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_scan(args: argparse.Namespace) -> int:
+    from concurrent.futures import ThreadPoolExecutor
+
+    wanted = [c.strip().upper() for c in (args.countries or "").split(",") if c.strip()]
+    for c in wanted:
+        if c not in HOSTS:
+            print(f"no host known for {c} (known: {', '.join(sorted(HOSTS))})", file=sys.stderr)
+    targets = [c for c in wanted if c in HOSTS] if wanted else sorted(HOSTS)
+    robots, throttle = Robots(), Throttle(args.delay)
+
+    def one(iso3: str) -> tuple[str, list[dict]]:
+        return iso3, find_documents(iso3, robots, throttle, args.since, args.until, set())
+
+    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
+        results = list(pool.map(one, targets))
+    with_docs = 0
+    for iso3, docs in results:
+        n_fw = sum(d["docty"] == FRAMEWORK for d in docs)
+        n_cca = sum(d["docty"] == CCA for d in docs)
+        with_docs += bool(docs)
+        print(f"{iso3}\t{HOSTS[iso3][0]}\tframeworks={n_fw}\tanalyses={n_cca}")
+    print(f"scanned {len(results)} countries: {with_docs} with at least one framework or analysis"
+          f" (since={args.since or '-'}, until={args.until or '-'})")
+    return 0
+
+
 def manifest_entry(rec: dict, zip_path: str) -> dict:
     docty = rec.get("docty") or ""
     tags = ["source:un_country_teams", f"id:un_country_teams:{rec['id']}", family_tag("un_country_teams", docty)]
@@ -360,6 +428,13 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--until", help="latest document date, YYYY-MM-DD")
     f.add_argument("--limit", type=int, default=5, help="new documents per country (newest first)")
     f.add_argument("--delay", type=float, default=MIN_DELAY, help=f"seconds between requests to a host (minimum {MIN_DELAY:g})")
+    sc = sub.add_parser("scan", help="listing-only coverage check (no detail pages, no downloads)")
+    sc.add_argument("--countries", help="comma-separated ISO3 codes (default: every country in HOSTS)")
+    sc.add_argument("--since", help="earliest document date, YYYY-MM-DD")
+    sc.add_argument("--until", help="latest document date, YYYY-MM-DD")
+    sc.add_argument("--workers", type=int, default=4,
+                    help="hosts scanned in parallel (the UN sites share a firewall that bans an IP by total rate; keep this low)")
+    sc.add_argument("--delay", type=float, default=MIN_DELAY, help=f"seconds between requests to a host (minimum {MIN_DELAY:g})")
     b = sub.add_parser("bundle")
     b.add_argument("--out", required=True)
     b.add_argument("--max-mb", type=int, default=90, help="per-zip cap (server per-file upload cap is 100MB)")
@@ -369,7 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
-    return cmd_fetch(args) if args.cmd == "fetch" else cmd_bundle(args)
+    return {"fetch": cmd_fetch, "scan": cmd_scan, "bundle": cmd_bundle}[args.cmd](args)
 
 
 if __name__ == "__main__":
