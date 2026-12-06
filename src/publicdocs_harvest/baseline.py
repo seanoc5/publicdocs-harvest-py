@@ -30,11 +30,18 @@ from .http import get as http_get
 from .robots import Robots
 from .sources import imf, oecd_surveys, undp_nhdr, worldbank
 
-# Candidate sources nobody has queried yet; listed so the coverage note can say "not checked".
-NOT_CHECKED = {
-    "afdb": "African Development Bank country reports: no query written",
-    "adb": "Asian Development Bank country documents: no query written",
-    "idb": "Inter-American Development Bank country documents: no query written",
+# Candidate sources with no counts: (status, note). "not built" = a route exists but no module yet;
+# "blocked" = no reachable route. Coverage prints "<source>: <status> (<note>)" for each.
+CANDIDATES = {
+    "afdb": ("blocked", (
+        "every AfDB host answers 403 with a Cloudflare challenge from the sandbox and the host; "
+        "no route; see #56")),
+    "adb": ("not built", (
+        "route found (Country Partnership Strategy series on adb.org, robots-allowed, direct PDFs); "
+        "about 27-39 of 217 countries; no module built yet (operator decision pending), see #55")),
+    "idb": ("blocked", (
+        "iadb.org and publications.iadb.org answer 403 (Cloudflare) from the sandbox and the host; "
+        "only Crossref/OpenAlex metadata, about 20 countries, PDFs unreachable; no module; see #57")),
 }
 
 
@@ -243,8 +250,8 @@ def main() -> int:
                 st.pop(k, None)
         print(f"undp_nhdr: {'finished' if finished else 'PARTIAL, rerun to continue'}; "
               f"{len(st['counts'])} countries with a report since {args.since}", file=sys.stderr)
-    for name, why in NOT_CHECKED.items():
-        srcs.setdefault(name, {"status": "not checked", "note": why})
+    for name, (status, why) in CANDIDATES.items():
+        srcs.setdefault(name, {"status": status, "note": why})
     _save(out, data)
     return 0
 

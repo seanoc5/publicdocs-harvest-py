@@ -69,7 +69,8 @@ def test_cli_report_and_csv(tmp_path, capsys):
         "worldbank": {"status": "checked", "counts": {"KEN": {"Poverty Assessment": 1}, "PER": {"Poverty Assessment": 3}}},
         "imf": {"status": "checked", "counts": {"TZA": {"Article IV": 1}}},
         "undp_nhdr": {"status": "checked", "counts": {"BOL": {"National Human Development Report": 1}}},
-        "oecd_surveys": {"status": "not checked", "note": "no query written"}}}
+        "oecd_surveys": {"status": "not checked", "note": "no query written"},
+        "afdb": {"status": "blocked", "note": "Cloudflare 403; no route; see #56"}}}
     bpath = tmp_path / "b.json"
     bpath.write_text(json.dumps(base))
     out_csv = tmp_path / "c.csv"
@@ -81,6 +82,7 @@ def test_cli_report_and_csv(tmp_path, capsys):
     assert "worldbank covers 2 -> missing from worldbank: 2 -> imf covers 0 -> undp_nhdr covers 1 -> oecd_surveys covers 0 -> nothing: 1" in out
     assert "macro\n  harvested: 0 of 4" in out
     assert "oecd_surveys: not checked (no query written)" in out
+    assert "afdb: blocked (Cloudflare 403; no route; see #56)" in out
     rows = list(csv.DictReader(out_csv.open()))
     by = {r["iso3"]: r for r in rows}
     assert [r["iso3"] for r in rows] == ["BOL", "KEN", "PER", "TZA"]

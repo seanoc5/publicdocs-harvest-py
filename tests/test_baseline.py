@@ -118,7 +118,10 @@ def test_committed_baseline_is_complete_and_flags_unchecked_sources():
     for s in ("worldbank", "imf", "oecd_surveys", "undp_nhdr"):
         assert b["sources"][s]["status"] == "checked"
     assert len(b["sources"]["worldbank"]["counts"]) == 217 and len(b["sources"]["imf"]["counts"]) > 100
-    assert {s for s, v in b["sources"].items() if v["status"] == "not checked"} == set(baseline.NOT_CHECKED)
+    for name, (status, note) in baseline.CANDIDATES.items():
+        assert b["sources"][name] == {"status": status, "note": note}
+    assert {n: b["sources"][n]["status"] for n in baseline.CANDIDATES} == {
+        "adb": "not built", "afdb": "blocked", "idb": "blocked"}
     assert "facets" not in b["sources"]["undp_nhdr"]
 
 
