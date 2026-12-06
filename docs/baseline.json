@@ -218,7 +218,7 @@
   "ZMB",
   "ZWE"
  ],
- "generated": "2026-11-30",
+ "generated": "2026-12-04",
  "lang": "English",
  "since": "2021-01-01",
  "sources": {
@@ -1123,8 +1123,175 @@
    "status": "checked"
   },
   "oecd_surveys": {
-   "note": "OECD Economic Surveys: no query written",
-   "status": "not checked"
+   "counts": {
+    "ARG": {
+     "Economic Survey": 1
+    },
+    "AUS": {
+     "Economic Survey": 3
+    },
+    "AUT": {
+     "Economic Survey": 3
+    },
+    "BEL": {
+     "Economic Survey": 3
+    },
+    "BGR": {
+     "Economic Survey": 3
+    },
+    "BRA": {
+     "Economic Survey": 1
+    },
+    "CAN": {
+     "Economic Survey": 3
+    },
+    "CHE": {
+     "Economic Survey": 3
+    },
+    "CHL": {
+     "Economic Survey": 3
+    },
+    "CHN": {
+     "Economic Survey": 1
+    },
+    "COL": {
+     "Economic Survey": 3
+    },
+    "CRI": {
+     "Economic Survey": 2
+    },
+    "CZE": {
+     "Economic Survey": 2
+    },
+    "DEU": {
+     "Economic Survey": 2
+    },
+    "DNK": {
+     "Economic Survey": 3
+    },
+    "EGY": {
+     "Economic Survey": 1
+    },
+    "ESP": {
+     "Economic Survey": 3
+    },
+    "EST": {
+     "Economic Survey": 3
+    },
+    "FIN": {
+     "Economic Survey": 2
+    },
+    "FRA": {
+     "Economic Survey": 3
+    },
+    "GBR": {
+     "Economic Survey": 3
+    },
+    "GRC": {
+     "Economic Survey": 2
+    },
+    "HRV": {
+     "Economic Survey": 2
+    },
+    "HUN": {
+     "Economic Survey": 3
+    },
+    "IDN": {
+     "Economic Survey": 3
+    },
+    "IRL": {
+     "Economic Survey": 2
+    },
+    "ISL": {
+     "Economic Survey": 3
+    },
+    "ISR": {
+     "Economic Survey": 2
+    },
+    "ITA": {
+     "Economic Survey": 3
+    },
+    "JPN": {
+     "Economic Survey": 3
+    },
+    "KOR": {
+     "Economic Survey": 3
+    },
+    "LTU": {
+     "Economic Survey": 2
+    },
+    "LUX": {
+     "Economic Survey": 2
+    },
+    "LVA": {
+     "Economic Survey": 3
+    },
+    "MAR": {
+     "Economic Survey": 1
+    },
+    "MEX": {
+     "Economic Survey": 3
+    },
+    "MYS": {
+     "Economic Survey": 2
+    },
+    "NLD": {
+     "Economic Survey": 3
+    },
+    "NOR": {
+     "Economic Survey": 3
+    },
+    "NZL": {
+     "Economic Survey": 3
+    },
+    "PER": {
+     "Economic Survey": 2
+    },
+    "PHL": {
+     "Economic Survey": 1
+    },
+    "POL": {
+     "Economic Survey": 2
+    },
+    "PRT": {
+     "Economic Survey": 3
+    },
+    "ROU": {
+     "Economic Survey": 3
+    },
+    "SVK": {
+     "Economic Survey": 3
+    },
+    "SVN": {
+     "Economic Survey": 3
+    },
+    "SWE": {
+     "Economic Survey": 3
+    },
+    "THA": {
+     "Economic Survey": 2
+    },
+    "TUN": {
+     "Economic Survey": 1
+    },
+    "TUR": {
+     "Economic Survey": 3
+    },
+    "UKR": {
+     "Economic Survey": 1
+    },
+    "USA": {
+     "Economic Survey": 2
+    },
+    "VNM": {
+     "Economic Survey": 2
+    },
+    "ZAF": {
+     "Economic Survey": 2
+    }
+   },
+   "method": "Crossref cursor scan of OECD Economic Surveys (prefix 10.1787), titles 'OECD Economic Surveys: <Country> <Year>'",
+   "status": "checked"
   },
   "undp_nhdr": {
    "counts": {

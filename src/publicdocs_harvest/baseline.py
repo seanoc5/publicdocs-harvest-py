@@ -5,6 +5,7 @@ Counts come from the publishers' own indexes, by publisher document type (the cr
 
 - World Bank: one WDS query per country (``count_exact``) asking only for the ``docty_exact`` facet.
 - IMF: one Crossref scan of all IMF Staff Country Reports (title ``<Country>: ...``), counted by title type.
+- OECD Economic Surveys: one Crossref scan via the harvester's own ``discover`` (one survey per DOI).
 - UNDP NHDR: the hdr.undp.org national-reports listing (HTML), reusing the harvester's own parser.
 
 The answers are cached in a JSON file (``docs/baseline.json``) so coverage runs and tests stay offline.
@@ -27,11 +28,10 @@ from pathlib import Path
 from .countries import ISO3_TO_NAME, iso3_codes
 from .http import get as http_get
 from .robots import Robots
-from .sources import imf, undp_nhdr, worldbank
+from .sources import imf, oecd_surveys, undp_nhdr, worldbank
 
 # Candidate sources nobody has queried yet; listed so the coverage note can say "not checked".
 NOT_CHECKED = {
-    "oecd_surveys": "OECD Economic Surveys: no query written",
     "afdb": "African Development Bank country reports: no query written",
     "adb": "Asian Development Bank country documents: no query written",
     "idb": "Inter-American Development Bank country documents: no query written",
@@ -128,6 +128,16 @@ def imf_counts(since: str, until: str, page=None, delay: float = 1.0) -> dict[st
     return dict(sorted(out.items()))
 
 
+def oecd_counts(since: str, until: str, page=None, delay: float = 1.0) -> dict[str, dict[str, int]]:
+    """ISO3 -> {"Economic Survey": surveys}, from one Crossref scan with the harvester's own ``discover``."""
+    surveys = oecd_surveys.discover(since, until, page=page or oecd_surveys.crossref_page, delay=delay)
+    out: dict[str, dict[str, int]] = {}
+    for s in surveys:
+        kinds = out.setdefault(s["country"], {})
+        kinds[oecd_surveys.DOCTY] = kinds.get(oecd_surveys.DOCTY, 0) + 1
+    return dict(sorted(out.items()))
+
+
 def nhdr_step(state: dict, since: str, robots, throttle, deadline: float, save, max_pages: int = 20) -> bool:
     """Advance the NHDR count by whole units (the untagged-listing walk, then one country at a time).
 
@@ -183,7 +193,7 @@ def main() -> int:
     p.add_argument("--since", default="2021-01-01")
     p.add_argument("--until", default=None, help="default: today")
     p.add_argument("--lang", default="English", help='World Bank document language ("any" = all; the harvester default is English)')
-    p.add_argument("--sources", default="worldbank,imf,undp_nhdr")
+    p.add_argument("--sources", default="worldbank,imf,oecd_surveys,undp_nhdr")
     p.add_argument("--max-seconds", type=float, default=480, help="time box for the UNDP step (resumable; rerun to continue)")
     p.add_argument("--delay", type=float, default=1.0, help="seconds between API requests")
     args = p.parse_args()
@@ -211,6 +221,11 @@ def main() -> int:
         srcs["imf"] = {"status": "checked", "counts": counts,
                        "method": "Crossref cursor scan of IMF Staff Country Reports (prefix 10.5089), titles '<Country>: ...'"}
         print(f"imf: {len(counts)} countries, {sum(sum(v.values()) for v in counts.values())} reports", file=sys.stderr)
+    if "oecd_surveys" in wanted:
+        counts = oecd_counts(args.since, until, delay=args.delay)
+        srcs["oecd_surveys"] = {"status": "checked", "counts": counts,
+                                "method": "Crossref cursor scan of OECD Economic Surveys (prefix 10.1787), titles 'OECD Economic Surveys: <Country> <Year>'"}
+        print(f"oecd_surveys: {len(counts)} countries, {sum(sum(v.values()) for v in counts.values())} surveys", file=sys.stderr)
     if "undp_nhdr" in wanted:
         st = srcs.setdefault("undp_nhdr", {"status": "partial", "counts": {},
                              "method": "hdr.undp.org national reports listing; one report page read per report for its date"})

@@ -115,8 +115,23 @@ def test_nhdr_step_stops_at_the_deadline_and_resumes(monkeypatch):
 def test_committed_baseline_is_complete_and_flags_unchecked_sources():
     b = json.loads((Path(__file__).parents[1] / "docs" / "baseline.json").read_text())
     assert len(b["countries"]) == 217 and b["since"] == "2021-01-01"
-    for s in ("worldbank", "imf", "undp_nhdr"):
+    for s in ("worldbank", "imf", "oecd_surveys", "undp_nhdr"):
         assert b["sources"][s]["status"] == "checked"
     assert len(b["sources"]["worldbank"]["counts"]) == 217 and len(b["sources"]["imf"]["counts"]) > 100
     assert {s for s, v in b["sources"].items() if v["status"] == "not checked"} == set(baseline.NOT_CHECKED)
     assert "facets" not in b["sources"]["undp_nhdr"]
+
+
+def test_oecd_counts_one_scan_by_country():
+    def item(doi, title):
+        return {"DOI": doi, "title": [title], "issued": {"date-parts": [[2023]]}}
+
+    pages = iter([{"message": {"next-cursor": "c1", "items": [
+        item("10.1787/a", "OECD Economic Surveys: Colombia 2022"),
+        item("10.1787/b", "OECD Economic Surveys: Colombia 2024"),
+        item("10.1787/a", "OECD Economic Surveys: Colombia 2022"),  # repeated DOI
+        item("10.1787/c", "OECD Economic Surveys: Euro Area 2023"),  # not one country
+        item("10.1787/d", "OECD Economic Surveys: Australia 2023")]}},
+        {"message": {"next-cursor": "c2", "items": []}}])
+    out = baseline.oecd_counts("2021-01-01", "2026-01-01", page=lambda *a: next(pages), delay=0)
+    assert out == {"AUS": {"Economic Survey": 1}, "COL": {"Economic Survey": 2}}
