@@ -223,16 +223,16 @@
  "since": "2021-01-01",
  "sources": {
   "adb": {
-   "note": "Asian Development Bank country documents: no query written",
-   "status": "not checked"
+   "note": "route found (Country Partnership Strategy series on adb.org, robots-allowed, direct PDFs); about 27-39 of 217 countries; no module built yet (operator decision pending), see #55",
+   "status": "not built"
   },
   "afdb": {
-   "note": "African Development Bank country reports: no query written",
-   "status": "not checked"
+   "note": "every AfDB host answers 403 with a Cloudflare challenge from the sandbox and the host; no route; see #56",
+   "status": "blocked"
   },
   "idb": {
-   "note": "Inter-American Development Bank country documents: no query written",
-   "status": "not checked"
+   "note": "iadb.org and publications.iadb.org answer 403 (Cloudflare) from the sandbox and the host; only Crossref/OpenAlex metadata, about 20 countries, PDFs unreachable; no module; see #57",
+   "status": "blocked"
   },
   "imf": {
    "counts": {
@@ -2993,7 +2993,7 @@
     "DZA": {
      "Agreement": 1,
      "Brief": 25,
-     "Economic \uff06 Sector Work": 2,
+     "Economic ＆ Sector Work": 2,
      "Minutes": 1,
      "Publication": 1,
      "Report": 12
@@ -4562,7 +4562,7 @@
      "Board Summary": 1,
      "Brief": 22,
      "Country Engagement Note": 1,
-     "Economic \uff06 Sector Work": 1,
+     "Economic ＆ Sector Work": 1,
      "Information Notice": 1,
      "Minutes": 1,
      "Policy Research Working Paper": 1,
@@ -5544,7 +5544,7 @@
      "Journal Article": 4,
      "Letter": 1,
      "Loan Agreement": 5,
-     "Memorandum \uff06 Recommendation of the President": 1,
+     "Memorandum ＆ Recommendation of the President": 1,
      "Minutes": 12,
      "Performance and Learning Review": 1,
      "Policy Note": 6,
