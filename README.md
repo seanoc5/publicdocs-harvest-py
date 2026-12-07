@@ -22,6 +22,7 @@ This is a Python project on purpose, even though its first consumer ([corpusmind
 | UNDP National Human Development Reports | `sources/undp_nhdr.py` | HTML listing on hdr.undp.org (no API); ~25 of 217 countries have one since 2021 | working, low coverage (see issue #34) |
 | OECD Economic Surveys (one country survey per edition) | `sources/oecd_surveys.py` | Crossref API (no key) for DOIs and metadata; PDF URL from OpenAlex, else the oecd.org landing page. **Blocked for PDFs**: OECD's robots.txt disallows `/content/dam/oecd/` and the landing pages sit behind a Cloudflare challenge (see #44). 55 of 217 countries have a survey since 2021 | metadata discovery works; no PDF downloads |
 | UN country teams: Cooperation Frameworks (UNSDCF) and Common Country Analyses | `sources/un_country_teams.py` | HTML publications search on each `<country>.un.org` site (Drupal, no API); a committed ISO3 to host table of 118 sites (36 sampled in #50, 82 more probed in #54, each answered one listing request); `scan` subcommand for a listing-only coverage count; id `un_country_teams:<host>:<nid>`; 5 s between requests per host; a live run found a framework or analysis since 2021 for 25 of the first 36 sites; coverage of the 118 is not yet measured (#54); the ~90-of-217 reach in #50 is an extrapolation | new |
+| ADB Country Partnership Strategies (main PDF, one per strategy) | `sources/adb.py` | HTML series listing on adb.org (no API), crawled once per run, then each document page (date, Countries, PDF); id `adb:<slug>`; a regional strategy (Pacific Approach) is credited to every member country its page lists; per-document licence recorded when the page states it; 5 s between requests; stops on 403/WAF. adb.org answers Python's urllib with a Cloudflare challenge from some hosts (seen from the dev sandbox), so the first live run is still to be confirmed (#64) | new, needs a real-host run |
 | US government (GovInfo: congressional reports, GAO reports) | `sources/govinfo.py` | official API (free key, `GOVINFO_API_KEY`) | working |
 | Search-engine discovery (Brave) | `sources/brave.py` | Brave Search API + plain download | working, simple on purpose |
 
@@ -52,6 +53,9 @@ uv run publicdocs-oecd-surveys bundle --out ./data/oecd_surveys
 uv run publicdocs-un-country-teams fetch  --out ./data/un_country_teams --countries KEN,GTM,SEN --since 2021-01-01 --limit 2
 uv run publicdocs-un-country-teams scan   --since 2021-01-01 --workers 4
 uv run publicdocs-un-country-teams bundle --out ./data/un_country_teams
+# ADB Country Partnership Strategies (HTML listing crawled once, 5 s between requests; --limit applies per country)
+uv run publicdocs-adb fetch  --out ./data/adb --countries IDN,PHL --since 2021-01-01 --limit 1
+uv run publicdocs-adb bundle --out ./data/adb
 ```
 
 `fetch` is resumable; `bundle` writes zip files with a `manifest.jsonl` at the root.
@@ -115,7 +119,7 @@ Adding a target type: a `Sender` subclass under `src/publicdocs_harvest/send/` w
 
 ### Harvest and send in one step
 
-`publicdocs-load` is the normal way to run everything: for each registered country-driven source (World Bank, IMF, UNDP NHDR, OECD Economic Surveys, UN country teams) it runs the fetch and then, right away, sends that source's folder (`<out>/<source>/`) to the target, so the target starts processing early. It reuses `publicdocs-send`, so each target's ledger skips what it already has, and a folder with nothing new sends nothing.
+`publicdocs-load` is the normal way to run everything: for each registered country-driven source (World Bank, IMF, UNDP NHDR, OECD Economic Surveys, UN country teams, ADB) it runs the fetch and then, right away, sends that source's folder (`<out>/<source>/`) to the target, so the target starts processing early. It reuses `publicdocs-send`, so each target's ledger skips what it already has, and a folder with nothing new sends nothing.
 
 ```toml
 # targets.toml -- placeholder values only; keep your real file out of version control

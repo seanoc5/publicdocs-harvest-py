@@ -31,9 +31,10 @@ Sets = dict[str, dict[str, set[str]]]  # family -> source -> ISO3 codes
 def record_countries(rec: dict) -> list[str]:
     """ISO3 codes of a meta record's country (a WDS/IMF name, or the ISO3 code UNDP stores)."""
     value = (rec.get("country") or "").strip()
+    extra = [c for c in rec.get("countries") or [] if c in ISO3_TO_NAME]  # regional documents list every member
     if value.upper() in ISO3_TO_NAME:
-        return [value.upper()]
-    return iso3_codes(value)
+        return list(dict.fromkeys([value.upper(), *extra]))
+    return list(dict.fromkeys([*iso3_codes(value), *extra]))
 
 
 def harvested(data: Path, cw: fam.Crosswalk, sources: list[str], since: str | None) -> tuple[Sets, dict]:

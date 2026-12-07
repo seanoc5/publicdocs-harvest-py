@@ -147,7 +147,7 @@ MAR|Morocco
 MOZ|Mozambique
 MMR|Myanmar|Burma
 NAM|Namibia
-NRU|Nauru
+NRU|Nauru|Naoero
 NPL|Nepal
 NLD|Netherlands
 NCL|New Caledonia
