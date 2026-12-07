@@ -121,7 +121,11 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
     return {"path": zip_path, "title": title, "sha256": rec["sha256"], "provenance": "third-party", "tags": tags}
 
 
-def main() -> int:
+# Not run by `publicdocs-load`: the reason shown when the loader lists skipped sources.
+LOAD_SKIP = "query-driven (needs search queries), not country-driven"
+
+
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
@@ -133,7 +137,7 @@ def main() -> int:
     f.add_argument("--max-mb", type=int, default=25, help="skip downloads larger than this")
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
     f.add_argument("--api", default=API, help=argparse.SUPPRESS)
-    args = p.parse_args()
+    args = p.parse_args(argv)
     return cmd_fetch(args)
 
 

@@ -113,6 +113,29 @@ uv run publicdocs-send --out ./data/worldbank --source worldbank --config target
 
 Adding a target type: a `Sender` subclass under `src/publicdocs_harvest/send/` with its batch limits and a `send_batch` method.
 
+### Harvest and send in one step
+
+`publicdocs-load` is the normal way to run everything: for each registered country-driven source (World Bank, IMF, UNDP NHDR, OECD Economic Surveys, UN country teams) it runs the fetch and then, right away, sends that source's folder (`<out>/<source>/`) to the target, so the target starts processing early. It reuses `publicdocs-send`, so each target's ledger skips what it already has, and a folder with nothing new sends nothing.
+
+```toml
+# targets.toml -- placeholder values only; keep your real file out of version control
+[targets.my-target]
+type = "corpusminder"
+url = "https://corpusminder.example.org"
+corpus = "policy-docs"
+api_key_env = "CORPUSMINDER_API_KEY"
+```
+
+```bash
+uv run publicdocs-load --countries KEN,BOL --since 2021-01-01 --limit 1 --config targets.toml --target my-target --dry-run
+uv run publicdocs-load --countries KEN,BOL --since 2021-01-01 --config targets.toml --target my-target
+uv run publicdocs-load --sources worldbank,imf --countries BOL --no-send   # harvest only
+```
+
+- `--sources a,b` narrows the list; `--out` is the base folder (default `data`); `--limit` is per country, per source.
+- A failed fetch or send is logged and the run moves on to the next source; the exit code is 1 if any step failed. A source that cannot download (PDFs blocked by robots.txt, a host that is unreachable) just contributes what it got.
+- `publicdocs-brave` and `publicdocs-govinfo` are query-driven, so the loader skips them. A new source module must declare `LOAD` (how the loader calls it) or `LOAD_SKIP` (why it is excluded) and be listed in `sources/__init__.py`; a test fails otherwise.
+
 ## Document families and coverage
 
 Each publisher names its document types differently (World Bank "Country Partnership Framework", IMF "Article IV", UNDP "National Human Development Report"). [`docs/doc-families.csv`](docs/doc-families.csv) is the crosswalk from those names to cross-source **families** ("macro-economic-assessment", "poverty-social", ...), so a consumer can ask "does this country have a recent report of this kind from *some* source?".

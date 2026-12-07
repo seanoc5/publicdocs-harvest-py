@@ -253,7 +253,11 @@ def manifest_entry(rec: dict, zip_path: str) -> dict:
     return {"path": zip_path, "title": title, "sha256": rec["sha256"], "provenance": "third-party", "tags": tags}
 
 
-def main() -> int:
+# Not run by `publicdocs-load`: the reason shown when the loader lists skipped sources.
+LOAD_SKIP = "query/collection-driven (needs a GovInfo collection or query), not country-driven"
+
+
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
@@ -264,7 +268,7 @@ def main() -> int:
     f.add_argument("--since", default=DEFAULT_SINCE, help="ISO UTC date like 2023-01-01T00:00:00Z: packages MODIFIED since then; with --query, PUBLISHED on or after that day (only the date part is used)")
     f.add_argument("--page-size", type=int, default=20)
     f.add_argument("--delay", type=float, default=1.0, help="seconds between requests")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     return cmd_fetch(args)
 
 

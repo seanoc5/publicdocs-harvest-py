@@ -365,7 +365,11 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
-def main() -> int:
+# How `publicdocs-load` runs this source: which loader options its fetch takes, plus fixed extra flags.
+LOAD = {"args": ["countries", "since", "until", "limit", "delay"], "extra": ["--preset", "country-reports"]}
+
+
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch")
@@ -391,7 +395,7 @@ def main() -> int:
     b.add_argument("--out", required=True)
     b.add_argument("--max-mb", type=int, default=90, help="per-zip cap (server per-file upload cap is 100MB)")
     b.add_argument("--max-entry-mb", type=int, default=48, help="skip single files above this (server entry cap is 50MB)")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     return cmd_fetch(args) if args.cmd == "fetch" else cmd_bundle(args)
 
 
