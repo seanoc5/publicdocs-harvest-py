@@ -117,6 +117,7 @@ def test_committed_baseline_is_complete_and_flags_unchecked_sources():
     assert len(b["countries"]) == 217 and b["since"] == "2021-01-01"
     for s in ("worldbank", "imf", "oecd_surveys", "undp_nhdr"):
         assert b["sources"][s]["status"] == "checked"
+    assert b["sources"]["un_country_teams"]["status"] in ("checked", "partial")
     assert len(b["sources"]["worldbank"]["counts"]) == 217 and len(b["sources"]["imf"]["counts"]) > 100
     for name, (status, note) in baseline.CANDIDATES.items():
         assert b["sources"][name] == {"status": status, "note": note}
@@ -138,3 +139,65 @@ def test_oecd_counts_one_scan_by_country():
         {"message": {"next-cursor": "c2", "items": []}}])
     out = baseline.oecd_counts("2021-01-01", "2026-01-01", page=lambda *a: next(pages), delay=0)
     assert out == {"AUS": {"Economic Survey": 1}, "COL": {"Economic Survey": 2}}
+
+
+def _un_docs(monkeypatch, by_iso3):
+    from publicdocs_harvest.sources import un_country_teams as u
+
+    def fake(iso3, robots, throttle, since, until, skip):
+        r = by_iso3[iso3]
+        if isinstance(r, Exception):
+            raise r
+        return r
+    monkeypatch.setattr(u, "find_documents", fake)
+    return u
+
+
+def test_un_step_counts_by_type_and_resumes(monkeypatch):
+    u = _un_docs(monkeypatch, {
+        "KEN": [{"docty": u_fw} for u_fw in ("UN Sustainable Development Cooperation Framework", "Common Country Analysis",
+                                            "Common Country Analysis")],
+        "GTM": [], "SEN": [{"docty": "Common Country Analysis"}]})
+    state: dict = {}
+    saves: list = []
+    r = baseline.un_step(state, "2021-01-01", "2026-12-07", None, None, float("inf"), lambda: saves.append(1),
+                         workers=2, countries=["KEN", "GTM"])
+    assert r == "finished" and saves
+    assert state["counts"] == {"KEN": {"UN Sustainable Development Cooperation Framework": 1, "Common Country Analysis": 2}}
+    assert state["scanned"] == ["GTM", "KEN"]  # GTM scanned with nothing found: recorded, not counted
+    baseline.un_step(state, "2021-01-01", "2026-12-07", None, None, float("inf"), lambda: None, countries=["KEN", "GTM", "SEN"])
+    assert sorted(state["counts"]) == ["KEN", "SEN"] and state["scanned"] == ["GTM", "KEN", "SEN"]
+    assert u.find_documents  # patched, never the network
+
+
+def test_un_step_deadline_stops_without_recording(monkeypatch):
+    _un_docs(monkeypatch, {"KEN": [{"docty": "x"}]})
+    state: dict = {}
+    assert baseline.un_step(state, "2021-01-01", "2026-12-07", None, None, 0.0, lambda: None, countries=["KEN"]) == "partial"
+    assert state["scanned"] == [] and state["counts"] == {}
+
+
+def test_un_step_ban_stops_the_run_and_restores_http(monkeypatch):
+    from publicdocs_harvest.http import HttpError
+    from publicdocs_harvest.sources import un_country_teams as u
+
+    orig = u.http_get
+    calls: list = []
+
+    def fake_get(url, *a, **kw):
+        calls.append(url)
+        raise HttpError(403, "Your IP has been banned", url)
+    monkeypatch.setattr(u, "http_get", fake_get)
+
+    class Allow:
+        def allowed(self, url):
+            return True
+
+    class NoWait:
+        def wait(self, url):
+            pass
+    state: dict = {}
+    r = baseline.un_step(state, "2021-01-01", "2026-12-07", Allow(), NoWait(), float("inf"), lambda: None,
+                         workers=1, countries=["KEN", "GTM", "SEN"])
+    assert r == "banned" and state["scanned"] == [] and len(calls) == 1  # one request, then nothing more
+    assert u.http_get is fake_get and orig is not fake_get  # the guard put the patched function back

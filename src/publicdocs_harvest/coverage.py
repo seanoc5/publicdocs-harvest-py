@@ -23,7 +23,7 @@ from . import families as fam
 from .countries import ISO3_TO_NAME, iso3_codes
 from .meta import read_meta
 
-DEFAULT_ORDER = ["worldbank", "imf", "undp_nhdr", "oecd_surveys"]
+DEFAULT_ORDER = ["worldbank", "imf", "undp_nhdr", "oecd_surveys", "un_country_teams"]
 
 Sets = dict[str, dict[str, set[str]]]  # family -> source -> ISO3 codes
 
@@ -50,6 +50,12 @@ def harvested(data: Path, cw: fam.Crosswalk, sources: list[str], since: str | No
                 unmapped[(source, rec.get("docty") or "")] += 1
             out[family][source].update(record_countries(rec))
     return out, unmapped
+
+
+def window(baseline: dict, source: str) -> tuple[str | None, str | None]:
+    """(since, until) a baseline source was counted over: its own entry's values, else the file's top-level ones."""
+    info = (baseline.get("sources") or {}).get(source) or {}
+    return info.get("since") or baseline.get("since"), info.get("until") or baseline.get("until")
 
 
 def available(baseline: dict, cw: fam.Crosswalk) -> tuple[Sets, dict]:
@@ -164,7 +170,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"unmapped {label} type: {source}: {doc_type or '(empty)'} ({n})")
     if baseline:
         for source, info in sorted(baseline.get("sources", {}).items()):
-            if info.get("status") != "checked":
+            if info.get("status") == "checked":
+                lo, hi = window(baseline, source)
+                print(f"{source}: counted {lo or '?'} to {hi or '?'}")
+            else:
                 print(f"{source}: {info.get('status')}" + (f" ({info['note']})" if info.get("note") else ""))
     if args.csv:
         write_csv(Path(args.csv), cw, have, avail, universe)

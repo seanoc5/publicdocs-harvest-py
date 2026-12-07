@@ -218,7 +218,7 @@
   "ZMB",
   "ZWE"
  ],
- "generated": "2026-12-04",
+ "generated": "2026-12-07",
  "lang": "English",
  "since": "2021-01-01",
  "sources": {
@@ -1292,6 +1292,344 @@
    },
    "method": "Crossref cursor scan of OECD Economic Surveys (prefix 10.1787), titles 'OECD Economic Surveys: <Country> <Year>'",
    "status": "checked"
+  },
+  "un_country_teams": {
+   "counts": {
+    "ALB": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "ARG": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "ARM": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "AZE": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "BDI": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "BEN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "BGD": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "BHR": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "BIH": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "BLZ": {
+     "Common Country Analysis": 5,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "BTN": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "BWA": {
+     "Common Country Analysis": 5,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "CHL": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "CHN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "CIV": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "CMR": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "COD": {
+     "Common Country Analysis": 4,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "COM": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "CUB": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "DJI": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "DOM": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "DZA": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "ECU": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "EGY": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "ERI": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "ETH": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "GAB": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "GHA": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "GIN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "GMB": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "GTM": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "GUY": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "HND": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "HTI": {
+     "Common Country Analysis": 2
+    },
+    "IDN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "IND": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "IRQ": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "JAM": {
+     "Common Country Analysis": 20,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "KAZ": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "KEN": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "KGZ": {
+     "Common Country Analysis": 4,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "KHM": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "LAO": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "LBN": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "LBR": {
+     "Common Country Analysis": 2
+    },
+    "LBY": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "LKA": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "LSO": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "MAR": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "MDG": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "MDV": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "MKD": {
+     "Common Country Analysis": 4,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "MLI": {
+     "Common Country Analysis": 2
+    },
+    "MNE": {
+     "Common Country Analysis": 4
+    },
+    "MNG": {
+     "Common Country Analysis": 4
+    },
+    "MRT": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "MUS": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "MWI": {
+     "Common Country Analysis": 3
+    },
+    "MYS": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "NAM": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "NER": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "NGA": {
+     "Common Country Analysis": 1
+    },
+    "PAK": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "PAN": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "PHL": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "PNG": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "PSE": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "RWA": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 4
+    },
+    "SAU": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "SEN": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "SLE": {
+     "Common Country Analysis": 6,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "SLV": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "SRB": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "SSD": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "SUR": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "SWZ": {
+     "Common Country Analysis": 4,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "TCD": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "TGO": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "THA": {
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "TJK": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "TKM": {
+     "Common Country Analysis": 4,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "TLS": {
+     "Common Country Analysis": 2
+    },
+    "TUN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "TUR": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "TZA": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "UGA": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "UKR": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "URY": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "UZB": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "VEN": {
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "YEM": {
+     "Common Country Analysis": 1,
+     "UN Sustainable Development Cooperation Framework": 2
+    },
+    "ZAF": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 3
+    },
+    "ZMB": {
+     "Common Country Analysis": 2,
+     "UN Sustainable Development Cooperation Framework": 1
+    },
+    "ZWE": {
+     "Common Country Analysis": 3,
+     "UN Sustainable Development Cooperation Framework": 3
+    }
+   },
+   "method": "<country>.un.org publications search via un_country_teams.find_documents (listing pages only: Cooperation Frameworks and Common Country Analyses dated in the window; no downloads)",
+   "status": "checked",
+   "until": "2026-12-07"
   },
   "undp_nhdr": {
    "counts": {
@@ -2993,7 +3331,7 @@
     "DZA": {
      "Agreement": 1,
      "Brief": 25,
-     "Economic ＆ Sector Work": 2,
+     "Economic \uff06 Sector Work": 2,
      "Minutes": 1,
      "Publication": 1,
      "Report": 12
@@ -4562,7 +4900,7 @@
      "Board Summary": 1,
      "Brief": 22,
      "Country Engagement Note": 1,
-     "Economic ＆ Sector Work": 1,
+     "Economic \uff06 Sector Work": 1,
      "Information Notice": 1,
      "Minutes": 1,
      "Policy Research Working Paper": 1,
@@ -5544,7 +5882,7 @@
      "Journal Article": 4,
      "Letter": 1,
      "Loan Agreement": 5,
-     "Memorandum ＆ Recommendation of the President": 1,
+     "Memorandum \uff06 Recommendation of the President": 1,
      "Minutes": 12,
      "Performance and Learning Review": 1,
      "Policy Note": 6,
