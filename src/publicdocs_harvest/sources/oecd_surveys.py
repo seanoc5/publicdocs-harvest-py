@@ -357,8 +357,12 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main() -> int:
-    args = build_parser().parse_args()
+# How `publicdocs-load` runs this source (see worldbank.LOAD).
+LOAD = {"args": ["countries", "since", "until", "limit", "delay"]}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return cmd_fetch(args) if args.cmd == "fetch" else cmd_bundle(args)
 
 
