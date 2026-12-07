@@ -23,7 +23,7 @@ from . import families as fam
 from .countries import ISO3_TO_NAME, iso3_codes
 from .meta import read_meta
 
-DEFAULT_ORDER = ["worldbank", "imf", "undp_nhdr", "oecd_surveys"]
+DEFAULT_ORDER = ["worldbank", "imf", "undp_nhdr", "oecd_surveys", "un_country_teams"]
 
 Sets = dict[str, dict[str, set[str]]]  # family -> source -> ISO3 codes
 

@@ -70,6 +70,7 @@ def test_cli_report_and_csv(tmp_path, capsys):
         "imf": {"status": "checked", "counts": {"TZA": {"Article IV": 1}}},
         "undp_nhdr": {"status": "checked", "counts": {"BOL": {"National Human Development Report": 1}}},
         "oecd_surveys": {"status": "not checked", "note": "no query written"},
+        "un_country_teams": {"status": "checked", "counts": {}},
         "afdb": {"status": "blocked", "note": "Cloudflare 403; no route; see #56"}}}
     bpath = tmp_path / "b.json"
     bpath.write_text(json.dumps(base))
@@ -77,9 +78,9 @@ def test_cli_report_and_csv(tmp_path, capsys):
     rc = coverage.main(["--data", str(data), "--families", str(fam_csv), "--baseline", str(bpath), "--csv", str(out_csv)])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "poverty-social\n  harvested: 2 of 4 countries (worldbank 1, imf 0, undp_nhdr 1, oecd_surveys 0)" in out
-    assert "available: 3 of 4 countries (worldbank 2, imf 0, undp_nhdr 1, oecd_surveys 0)" in out
-    assert "worldbank covers 2 -> missing from worldbank: 2 -> imf covers 0 -> undp_nhdr covers 1 -> oecd_surveys covers 0 -> nothing: 1" in out
+    assert "poverty-social\n  harvested: 2 of 4 countries (worldbank 1, imf 0, undp_nhdr 1, oecd_surveys 0, un_country_teams 0)" in out
+    assert "available: 3 of 4 countries (worldbank 2, imf 0, undp_nhdr 1, oecd_surveys 0, un_country_teams 0)" in out
+    assert "worldbank covers 2 -> missing from worldbank: 2 -> imf covers 0 -> undp_nhdr covers 1 -> oecd_surveys covers 0 -> un_country_teams covers 0 -> nothing: 1" in out
     assert "macro\n  harvested: 0 of 4" in out
     assert "oecd_surveys: not checked (no query written)" in out
     assert "afdb: blocked (Cloudflare 403; no route; see #56)" in out

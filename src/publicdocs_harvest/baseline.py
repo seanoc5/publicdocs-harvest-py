@@ -20,15 +20,18 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
 from .countries import ISO3_TO_NAME, iso3_codes
+from .http import HttpError
 from .http import get as http_get
 from .robots import Robots
-from .sources import imf, oecd_surveys, undp_nhdr, worldbank
+from .sources import imf, oecd_surveys, un_country_teams, undp_nhdr, worldbank
 
 # Candidate sources with no counts: (status, note). "not built" = a route exists but no module yet;
 # "blocked" = no reachable route. Coverage prints "<source>: <status> (<note>)" for each.
@@ -184,6 +187,82 @@ def nhdr_counts(state: dict) -> dict[str, dict[str, int]]:
     return {iso3: {undp_nhdr.DOCTY: len(r)} for iso3, r in sorted(state.get("reports", {}).items()) if r}
 
 
+class UnBanned(Exception):
+    """A *.un.org site answered 403 "has been banned": the whole run stops at once (not a RuntimeError, so
+    the module's skip-and-log handler cannot swallow it)."""
+
+
+class _BanGuard:
+    """Context manager: while active, ``un_country_teams`` requests raise ``UnBanned`` on a ban page, so the
+    harvester module itself stays unchanged. ``stop`` is set on the first ban; every later request fails at once."""
+
+    def __init__(self, stop: threading.Event):
+        self.stop = stop
+
+    def __enter__(self):
+        self._orig = un_country_teams.http_get
+
+        def guarded(url, *a, **kw):
+            if self.stop.is_set():
+                raise UnBanned(url)
+            try:
+                return self._orig(url, *a, **kw)
+            except HttpError as e:
+                if e.status == 403 and "has been banned" in str(e):
+                    self.stop.set()
+                    raise UnBanned(url) from None
+                raise
+        un_country_teams.http_get = guarded
+        return self
+
+    def __exit__(self, *exc):
+        un_country_teams.http_get = self._orig
+
+
+def un_step(state: dict, since: str, until: str, robots, throttle, deadline: float, save,
+            workers: int = 2, countries=None) -> str:
+    """Advance the country-team count by whole countries, ``workers`` hosts at a time, via ``find_documents``.
+
+    ``state["counts"]`` is ISO3 -> {document type: n} (countries with none are only in ``state["scanned"]``);
+    ``save()`` runs after each country, so a time-boxed run resumes. Returns "finished", "partial" (deadline)
+    or "banned" (a ban page: nothing is retried and the country in flight is not recorded).
+    """
+    counts: dict[str, dict[str, int]] = state.setdefault("counts", {})
+    scanned = set(state.setdefault("scanned", []))
+    todo = [c for c in sorted(countries or un_country_teams.HOSTS) if c not in scanned]
+    stop = threading.Event()
+
+    def one(iso3: str):
+        if stop.is_set() or time.monotonic() > deadline:
+            return iso3, None
+        return iso3, un_country_teams.find_documents(iso3, robots, throttle, since, until, set())
+
+    outcome = "finished"
+    with _BanGuard(stop), ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futs = [pool.submit(one, c) for c in todo]
+        for f in as_completed(futs):
+            try:
+                iso3, docs = f.result()
+            except UnBanned:
+                outcome = "banned"
+                continue
+            if docs is None:
+                outcome = outcome if outcome == "banned" else "partial"
+                continue
+            kinds: dict[str, int] = {}
+            for d in docs:
+                kinds[d["docty"]] = kinds.get(d["docty"], 0) + 1
+            if kinds:
+                counts[iso3] = kinds
+            state["scanned"].append(iso3)
+            save()
+    if stop.is_set():
+        outcome = "banned"
+    state["counts"] = dict(sorted(counts.items()))
+    state["scanned"] = sorted(state["scanned"])
+    return outcome
+
+
 def _load(path: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
@@ -200,9 +279,10 @@ def main() -> int:
     p.add_argument("--since", default="2021-01-01")
     p.add_argument("--until", default=None, help="default: today")
     p.add_argument("--lang", default="English", help='World Bank document language ("any" = all; the harvester default is English)')
-    p.add_argument("--sources", default="worldbank,imf,oecd_surveys,undp_nhdr")
+    p.add_argument("--sources", default="worldbank,imf,oecd_surveys,un_country_teams,undp_nhdr")
     p.add_argument("--max-seconds", type=float, default=480, help="time box for the UNDP step (resumable; rerun to continue)")
     p.add_argument("--delay", type=float, default=1.0, help="seconds between API requests")
+    p.add_argument("--workers", type=int, default=2, help="country-team hosts read in parallel (they share a firewall)")
     args = p.parse_args()
     until = args.until or date.today().isoformat()
     lang = None if args.lang.lower() == "any" else args.lang
@@ -233,6 +313,26 @@ def main() -> int:
         srcs["oecd_surveys"] = {"status": "checked", "counts": counts,
                                 "method": "Crossref cursor scan of OECD Economic Surveys (prefix 10.1787), titles 'OECD Economic Surveys: <Country> <Year>'"}
         print(f"oecd_surveys: {len(counts)} countries, {sum(sum(v.values()) for v in counts.values())} surveys", file=sys.stderr)
+    if "un_country_teams" in wanted:
+        st = srcs.setdefault("un_country_teams", {"status": "partial", "counts": {},
+                             "method": "<country>.un.org publications search via un_country_teams.find_documents "
+                                       "(listing pages only: Cooperation Frameworks and Common Country Analyses dated in the window; no downloads)"})
+        if st["status"] == "checked":
+            print("un_country_teams: already checked (delete the entry to redo it)", file=sys.stderr)
+        else:
+            throttle = un_country_teams.Throttle(max(args.delay, un_country_teams.MIN_DELAY))
+            deadline = time.monotonic() + args.max_seconds
+            result = un_step(st, args.since, until, Robots(), throttle, deadline, lambda: _save(out, data), args.workers)
+            n_scanned = len(st["scanned"])
+            if result == "finished":
+                st["status"] = "checked"
+                st.pop("scanned", None)
+            _save(out, data)
+            print(f"un_country_teams: {result}; {len(st['counts'])} countries with a document since {args.since}"
+                  f" ({n_scanned} of {len(un_country_teams.HOSTS)} hosts scanned)", file=sys.stderr)
+            if result == "banned":
+                print("un_country_teams: BANNED by a *.un.org site; stopped, progress saved, NOT retrying", file=sys.stderr)
+                return 3
     if "undp_nhdr" in wanted:
         st = srcs.setdefault("undp_nhdr", {"status": "partial", "counts": {},
                              "method": "hdr.undp.org national reports listing; one report page read per report for its date"})
