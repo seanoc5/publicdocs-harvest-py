@@ -289,8 +289,9 @@ def main() -> int:
     wanted = {s.strip() for s in args.sources.split(",")}
     out = Path(args.out)
     data = _load(out)
-    data.update({"version": 1, "since": args.since, "until": until, "lang": args.lang,
+    data.update({"version": 1, "since": args.since, "lang": args.lang,
                  "generated": date.today().isoformat(), "countries": sorted(ISO3_TO_NAME)})
+    data.setdefault("until", until)  # fallback only: each counted source records the window it was counted over
     srcs = data.setdefault("sources", {})
 
     if "worldbank" in wanted:
@@ -301,16 +302,17 @@ def main() -> int:
                 continue
             s["counts"][iso3] = wb_doc_type_counts(name, args.since, until, lang)
             print(f"worldbank [{i}/{len(ISO3_TO_NAME)}] {iso3}: {sum(s['counts'][iso3].values())}", file=sys.stderr)
+            s["since"], s["until"] = args.since, until
             _save(out, data)
             time.sleep(args.delay)
     if "imf" in wanted:
         counts = imf_counts(args.since, until, delay=args.delay)
-        srcs["imf"] = {"status": "checked", "counts": counts,
+        srcs["imf"] = {"status": "checked", "since": args.since, "until": until, "counts": counts,
                        "method": "Crossref cursor scan of IMF Staff Country Reports (prefix 10.5089), titles '<Country>: ...'"}
         print(f"imf: {len(counts)} countries, {sum(sum(v.values()) for v in counts.values())} reports", file=sys.stderr)
     if "oecd_surveys" in wanted:
         counts = oecd_counts(args.since, until, delay=args.delay)
-        srcs["oecd_surveys"] = {"status": "checked", "counts": counts,
+        srcs["oecd_surveys"] = {"status": "checked", "since": args.since, "until": until, "counts": counts,
                                 "method": "Crossref cursor scan of OECD Economic Surveys (prefix 10.1787), titles 'OECD Economic Surveys: <Country> <Year>'"}
         print(f"oecd_surveys: {len(counts)} countries, {sum(sum(v.values()) for v in counts.values())} surveys", file=sys.stderr)
     if "un_country_teams" in wanted:
@@ -323,6 +325,7 @@ def main() -> int:
             throttle = un_country_teams.Throttle(max(args.delay, un_country_teams.MIN_DELAY))
             deadline = time.monotonic() + args.max_seconds
             result = un_step(st, args.since, until, Robots(), throttle, deadline, lambda: _save(out, data), args.workers)
+            st["since"], st["until"] = args.since, until
             n_scanned = len(st["scanned"])
             if result == "finished":
                 st["status"] = "checked"
@@ -344,6 +347,7 @@ def main() -> int:
         deadline = time.monotonic() + args.max_seconds
         finished = nhdr_step(st, args.since, Robots(), throttle, deadline, lambda: _save(out, data))
         st["counts"] = nhdr_counts(st)
+        st["since"], st["until"] = args.since, until
         if finished:
             st["status"] = "checked"
             for k in ("facets", "done", "untagged_done", "reports"):  # keep the file to the answers

@@ -1628,7 +1628,8 @@
     }
    },
    "method": "<country>.un.org publications search via un_country_teams.find_documents (listing pages only: Cooperation Frameworks and Common Country Analyses dated in the window; no downloads)",
-   "status": "checked"
+   "status": "checked",
+   "until": "2026-12-07"
   },
   "undp_nhdr": {
    "counts": {
@@ -8288,6 +8289,6 @@
    "status": "checked"
   }
  },
- "until": "2026-12-07",
+ "until": "2026-11-30",
  "version": 1
 }
