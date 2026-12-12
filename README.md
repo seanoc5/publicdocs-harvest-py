@@ -85,10 +85,11 @@ If you have a corpusminder account, it can run the research itself, with page cl
 
 ```bash
 uv run publicdocs-research --config targets.toml --target my-corpusminder --forum 12 --topic 345 \
-    --query "natural capital accounting" --count 10
+    --query "natural capital accounting" --count 10 --pages 2 --goggle-file rules.goggle \
+    --target-corpus-id 4
 ```
 
-corpusminder runs the searches and adds the hits to that forum topic for accept/reject review. Pick one path per topic, this or `publicdocs-brave`, so the same query isn't paid for twice.
+corpusminder runs the searches and adds the hits to that forum topic for accept/reject review. Optional flags set result paging (`--pages`, 1–5), scope searches with a Brave Goggle (`--goggle` URL/rules or `--goggle-file`) or a corpusminder reading list (`--reading-list-id`, mutually exclusive with Goggle flags), and route accepted entries to a corpus (`--target-corpus-id`). Pick one path per topic, this or `publicdocs-brave`, so the same query isn't paid for twice.
 
 ### Sending to a target
 

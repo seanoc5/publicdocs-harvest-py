@@ -7,6 +7,7 @@ import pytest
 
 from publicdocs_harvest.http import HttpError
 from publicdocs_harvest.items import load_items
+from publicdocs_harvest.research import main as research_main
 from publicdocs_harvest.research import run_research
 
 
@@ -79,6 +80,143 @@ def test_research_posts_queries_to_forum_topic(fake_server):
     assert c["path"] == "/api/forums/12/research-packs/345/searches"
     assert json.loads(c["body"]) == {"queries": ["a", "b"], "count": 5}
     assert c["headers"]["Authorization"] == "Bearer key"
+
+
+def test_research_optional_fields_and_omits_unset_keys(fake_server):
+    url, calls, state = fake_server
+    state["reply"] = {"ran": 1}
+
+    run_research(url, "key", 1, 2, ["only-query"])
+    assert json.loads(calls[-1]["body"]) == {"queries": ["only-query"]}
+
+    run_research(
+        url,
+        "key",
+        1,
+        2,
+        ["q"],
+        count=10,
+        pages=3,
+        goggle="$boost=2,site=un.org",
+        reading_list_id=7,
+        target_corpus_id=9,
+    )
+    assert json.loads(calls[-1]["body"]) == {
+        "queries": ["q"],
+        "count": 10,
+        "pages": 3,
+        "goggle": "$boost=2,site=un.org",
+        "readingListId": 7,
+        "targetCorpusId": 9,
+    }
+
+
+def _write_research_cfg(tmp_path, url: str):
+    cfg = tmp_path / "targets.toml"
+    cfg.write_text(
+        f'[targets.cm]\ntype = "corpusminder"\nurl = "{url}"\napi_key_env = "CM_TEST_KEY"\n',
+        encoding="utf-8",
+    )
+    return cfg
+
+
+def test_research_cli_goggle_file_pages_and_target_corpus(fake_server, tmp_path, monkeypatch):
+    url, calls, state = fake_server
+    state["reply"] = {"ran": 1}
+    cfg = _write_research_cfg(tmp_path, url)
+    goggle_text = "! Policy Goggle — café\n$boost=3,site=worldbank.org\n"
+    goggle_file = tmp_path / "rules.goggle"
+    goggle_file.write_text(goggle_text, encoding="utf-8")
+
+    env = {"CM_TEST_KEY": "secret-key", "PATH": "", "PYTHONPATH": ""}
+    r = run_cli(
+        "publicdocs_harvest.research",
+        "--config", str(cfg),
+        "--target", "cm",
+        "--forum", "12",
+        "--topic", "345",
+        "--query", "natural capital",
+        "--pages", "5",
+        "--goggle-file", str(goggle_file),
+        "--target-corpus-id", "42",
+        env=env,
+    )
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {"ran": 1}
+    assert json.loads(calls[0]["body"]) == {
+        "queries": ["natural capital"],
+        "pages": 5,
+        "goggle": goggle_text,
+        "targetCorpusId": 42,
+    }
+
+    monkeypatch.setenv("CM_TEST_KEY", "secret-key")
+    rc = research_main([
+        "--config", str(cfg),
+        "--target", "cm",
+        "--forum", "12",
+        "--topic", "345",
+        "--query", "fiscal policy",
+        "--pages", "1",
+        "--reading-list-id", "11",
+    ])
+    assert rc == 0
+    assert json.loads(calls[1]["body"]) == {
+        "queries": ["fiscal policy"],
+        "pages": 1,
+        "readingListId": 11,
+    }
+
+
+@pytest.mark.parametrize(
+    "conflict_args",
+    [
+        ["--goggle", "$boost=1,site=un.org", "--goggle-file", "rules.goggle"],
+        ["--goggle", "$boost=1,site=un.org", "--reading-list-id", "7"],
+        ["--goggle-file", "rules.goggle", "--reading-list-id", "7"],
+        ["--goggle", "$boost=1,site=un.org", "--goggle-file", "rules.goggle", "--reading-list-id", "7"],
+    ],
+)
+def test_research_cli_rejects_mutually_exclusive_scope_flags(fake_server, tmp_path, capsys, conflict_args):
+    url, calls, _state = fake_server
+    cfg = _write_research_cfg(tmp_path, url)
+    goggle_file = tmp_path / "rules.goggle"
+    goggle_file.write_text("$boost=1\n", encoding="utf-8")
+    resolved = [str(goggle_file) if a == "rules.goggle" else a for a in conflict_args]
+
+    with pytest.raises(SystemExit) as exc:
+        research_main([
+            "--config", str(cfg),
+            "--target", "cm",
+            "--forum", "1",
+            "--topic", "2",
+            "--query", "q",
+            *resolved,
+        ])
+    assert exc.value.code != 0
+    err = capsys.readouterr().err
+    assert "not allowed with argument" in err
+    assert calls == []
+
+
+@pytest.mark.parametrize("bad_args", [["--pages", "0"], ["--pages", "6"], ["--pages", "-1"], ["--count", "0"], ["--count", "21"]])
+def test_research_cli_validates_pages_and_count_bounds(fake_server, tmp_path, capsys, bad_args):
+    url, calls, _state = fake_server
+    cfg = _write_research_cfg(tmp_path, url)
+
+    with pytest.raises(SystemExit) as exc:
+        research_main([
+            "--config", str(cfg),
+            "--target", "cm",
+            "--forum", "1",
+            "--topic", "2",
+            "--query", "q",
+            *bad_args,
+        ])
+    assert exc.value.code != 0
+    err = capsys.readouterr().err
+    assert "must be between" in err
+    assert calls == []
 
 
 def test_research_disabled_surfaces_status(fake_server):
