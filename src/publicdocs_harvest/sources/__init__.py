@@ -2,11 +2,11 @@
 
 from types import ModuleType
 
-from . import brave, govinfo, imf, oecd_surveys, un_country_teams, undp_nhdr, worldbank
+from . import adb, brave, govinfo, imf, oecd_surveys, un_country_teams, undp_nhdr, worldbank
 
 SOURCES: dict[str, ModuleType] = {
     "worldbank": worldbank, "brave": brave, "govinfo": govinfo, "imf": imf, "undp_nhdr": undp_nhdr,
-    "oecd_surveys": oecd_surveys, "un_country_teams": un_country_teams,
+    "oecd_surveys": oecd_surveys, "un_country_teams": un_country_teams, "adb": adb,
 }
 
 

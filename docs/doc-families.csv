@@ -2,7 +2,7 @@
 # First pass by the tool authors, NOT expert-reviewed: domain experts own these definitions, so edit freely
 # (rename families, split them, move rows). Lines starting with # are ignored. Anything not listed here is
 # tagged and counted as family "unmapped", never dropped.
-# source: worldbank | imf | undp_nhdr | oecd_surveys | un_country_teams (the source module name). For worldbank, publisher_doc_type is the WDS
+# source: worldbank | imf | undp_nhdr | oecd_surveys | un_country_teams | adb (the source module name). For worldbank, publisher_doc_type is the WDS
 # docty value; for imf it is the type the harvester derives from the title (Article IV / Selected Issues /
 # Country Report = any other IMF staff country report); for undp_nhdr it is the report type; for oecd_surveys it is the fixed type "Economic Survey"; for un_country_teams it is the type the harvester derives from the title (UN Sustainable Development Cooperation Framework | Common Country Analysis).
 source,publisher_doc_type,family,notes
@@ -157,3 +157,4 @@ worldbank,Safeguards Diagnostic Review,project-operations,
 worldbank,Social Action Plan,project-operations,
 worldbank,Stakeholder Engagement Plan (SEP),project-operations,
 worldbank,,unmapped,documents with an empty docty in the WDS index (19 country-document hits in the baseline); experts may reassign by title
+adb,Country Partnership Strategies,country-strategy,the ADB series (also holds interim and regional strategies); publisher's own Series value
