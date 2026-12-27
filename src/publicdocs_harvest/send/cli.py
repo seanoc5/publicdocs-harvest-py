@@ -40,9 +40,11 @@ def make_sender(cfg: dict) -> Sender:
 
 
 def run(out: Path, source: str, target: str, sender: Sender, limit: int | None = None, dry_run: bool = False) -> int:
+    if limit is not None and limit <= 0:
+        raise ValueError("limit must be positive")
     ledger = Ledger(out / f"sent-{target}.jsonl")
     pending = [i for i in load_items(out, source) if not ledger.is_current(i)]
-    if limit:
+    if limit is not None:
         pending = pending[:limit]
     pending, oversized = split_oversized(pending, sender.limits.max_entry_bytes)
     for i in oversized:
@@ -57,7 +59,8 @@ def run(out: Path, source: str, target: str, sender: Sender, limit: int | None =
         ledger.record(part, receipts)
         sent += len(part)
         print(f"batch {n}/{len(parts)}: {len(part)} items, {sent} sent")
-    sender.finish()
+    if sent > 0:
+        sender.finish()
     return 0
 
 
@@ -67,9 +70,11 @@ def main() -> int:
     p.add_argument("--source", required=True, help="source name, e.g. worldbank")
     p.add_argument("--config", required=True, help="targets TOML file")
     p.add_argument("--target", required=True, help="target name in the config")
-    p.add_argument("--limit", type=int, help="send at most this many items this run")
+    p.add_argument("--limit", type=int, help="send at most this many items this run (must be positive)")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
+    if a.limit is not None and a.limit <= 0:
+        p.error("--limit must be positive")
     cfg = tomllib.loads(Path(a.config).read_text()).get("targets", {})
     if a.target not in cfg:
         raise SystemExit(f"no target {a.target!r} in {a.config}; have: {', '.join(cfg) or 'none'}")

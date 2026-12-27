@@ -1,15 +1,18 @@
 import email
 import io
 import json
+import sys
 import urllib.parse
 import zipfile
+from unittest.mock import Mock
 
 import pytest
 
 from publicdocs_harvest.bundle import plan_parts
 from publicdocs_harvest.http import HttpError
 from publicdocs_harvest.items import load_items
-from publicdocs_harvest.send.cli import make_sender, run
+from publicdocs_harvest.send.base import BatchLimits, Sender
+from publicdocs_harvest.send.cli import main, make_sender, run
 
 
 def test_items_have_stable_ids(wb_folder):
@@ -24,6 +27,42 @@ def test_plan_parts_respects_bytes_and_items(wb_folder):
     assert len(plan_parts(items, max_bytes=10**6)) == 1
     assert len(plan_parts(items, max_bytes=10**6, max_items=1)) == 2
     assert len(plan_parts(items, max_bytes=1)) == 2  # each oversized item still gets its own part
+
+
+@pytest.fixture
+def sender():
+    sender = Mock(spec=Sender, limits=BatchLimits(max_items=1))
+    sender.send_batch.return_value = [{}]
+    return sender
+
+
+def test_finish_once_after_multiple_batches_and_never_on_resend(wb_folder, sender):
+    assert run(wb_folder, "worldbank", "s", sender) == 0
+    assert sender.send_batch.call_count == 2
+    sender.finish.assert_called_once_with()
+
+    sender.reset_mock()
+    assert run(wb_folder, "worldbank", "s", sender) == 0
+    sender.send_batch.assert_not_called()
+    sender.finish.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_run_rejects_nonpositive_limit_before_sending(wb_folder, sender, limit):
+    with pytest.raises(ValueError, match="limit must be positive"):
+        run(wb_folder, "worldbank", "s", sender, limit=limit)
+    sender.send_batch.assert_not_called()
+    sender.finish.assert_not_called()
+
+
+@pytest.mark.parametrize("limit", ["0", "-1"])
+def test_cli_rejects_nonpositive_limit_before_reading_config(monkeypatch, capsys, limit):
+    args = ["publicdocs-send", "--out", ".", "--source", "worldbank", "--config", "missing.toml", "--target", "s"]
+    monkeypatch.setattr(sys, "argv", [*args, "--limit", limit])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "--limit must be positive" in capsys.readouterr().err
 
 
 def test_solr_sender_posts_each_file_and_ledger_skips_resend(wb_folder, fake_server):
