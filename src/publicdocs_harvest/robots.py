@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -9,13 +10,15 @@ import urllib.robotparser
 
 from .http import USER_AGENT
 
+_HTML_TAG = re.compile(r"<(?:!doctype\b|[a-z][\w:-]*(?=[\s/>]))", re.IGNORECASE)
+
 
 class Robots:
     """robots.txt check per host, fetched with this project's User-Agent.
 
     Python's RobotFileParser.read() sends its own default User-Agent, which some hosts refuse (403) and
     RobotFileParser then treats as "disallow everything". So fetch it ourselves: 404/410 or unreachable
-    means allowed (the usual crawler convention), 401/403 means not allowed, 200 is parsed.
+    means allowed (the usual crawler convention), 401/403 or an HTML challenge means not allowed.
     """
 
     def __init__(self):
@@ -30,8 +33,14 @@ class Robots:
             return e.code not in (401, 403)
         except (urllib.error.URLError, TimeoutError, ValueError, OSError):
             return True
+        # Real rules can be served as text/html. Look for markup outside comments and path rules.
+        lines = text.splitlines()
+        for line in lines:
+            content = line.partition("#")[0]
+            if _HTML_TAG.search(content) and not re.match(r"\s*(?:allow|disallow)\s*:", content, re.IGNORECASE):
+                return False
         rp = urllib.robotparser.RobotFileParser()
-        rp.parse(text.splitlines())
+        rp.parse(lines)
         return rp
 
     def allowed(self, url: str) -> bool:

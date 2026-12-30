@@ -9,6 +9,7 @@ from publicdocs_harvest.http import HttpError
 from publicdocs_harvest.items import load_items
 from publicdocs_harvest.research import main as research_main
 from publicdocs_harvest.research import run_research
+from publicdocs_harvest.robots import Robots
 
 
 def run_cli(module, *args, env=None):
@@ -58,9 +59,34 @@ def test_brave_fetch_saves_documents_and_skips_the_rest(brave_site, tmp_path):
     assert "done: 0 new documents" in r2.stdout
 
 
-def test_robots_403_blocks_404_allows(fake_server):
-    from publicdocs_harvest.sources.brave import Robots
+@pytest.mark.parametrize("content_type, body", [
+    ("text/html", b'<script src="/_Incapsula_Resource?test"></script>'),
+    ("text/html", b"  \n<HTML><body>Access denied</body></HTML>"),
+    ("text/html; charset=utf-8", b"\xef\xbb\xbf<!DOCTYPE html>"),
+    ("text/plain", b"<head><title>Please wait</title></head>"),
+    ("text/html", b"Blocked: <script>check()</script>"),
+])
+def test_robots_html_challenge_blocks_host(fake_server, content_type, body):
+    url, calls, state = fake_server
+    state["get"]["/robots.txt"] = (200, content_type, body)
+    robots = Robots()
+    assert not robots.allowed(f"{url}/a.pdf")
+    assert not robots.allowed(f"{url}/b.pdf")
+    assert [c["path"] for c in calls] == ["/robots.txt"]
 
+
+@pytest.mark.parametrize("content_type", ["text/html", "text/plain"])
+def test_robots_parses_rules_regardless_of_content_type(fake_server, content_type):
+    url, _, state = fake_server
+    body = b"# Ignore <script> in comments\nUser-agent: *\nDisallow: /private/\nDisallow: /<archive>/\n"
+    state["get"]["/robots.txt"] = (200, content_type, body)
+    robots = Robots()
+    assert robots.allowed(f"{url}/public/a.pdf")
+    assert not robots.allowed(f"{url}/private/b.pdf")
+    assert not robots.allowed(f"{url}/%3Carchive%3E/c.pdf")
+
+
+def test_robots_403_blocks_404_allows(fake_server):
     url, calls, state = fake_server
     r = Robots()
     assert r.allowed(f"{url}/a.pdf")  # robots.txt 404 -> allowed
